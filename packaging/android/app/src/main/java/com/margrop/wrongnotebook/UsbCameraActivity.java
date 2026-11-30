@@ -50,6 +50,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /** 仅使用 AUSBC 的底层 UVC 采集模块，不依赖录像、音频或 OpenGL 渲染框架。 */
 public class UsbCameraActivity extends Activity implements TextureView.SurfaceTextureListener {
+    static final int RESULT_SWITCH_CAMERA = RESULT_FIRST_USER;
     static final String EXTRA_DEVICE_NAME = "usbDeviceName";
     static final String EXTRA_OUTPUT_PATH = "usbOutputPath";
     private static final String TAG = "UsbCameraActivity";
@@ -68,6 +69,7 @@ public class UsbCameraActivity extends Activity implements TextureView.SurfaceTe
     private TextView status;
     private Button shutter;
     private Button resolution;
+    private Button switchCamera;
     private Session session;
     private List<Mode> modes = new ArrayList<>();
     private Mode selectedMode;
@@ -147,10 +149,19 @@ public class UsbCameraActivity extends Activity implements TextureView.SurfaceTe
         shutter.setText(R.string.camera_take_photo);
         shutter.setEnabled(false);
         shutter.setOnClickListener(v -> takePhoto());
+        switchCamera = new Button(this);
+        switchCamera.setText(R.string.camera_switch);
+        switchCamera.setOnClickListener(v -> {
+            if (capturing || isFinishing()) return;
+            // 先安排释放当前原生会话，再让 MainActivity 打开所选相机。
+            stopSession();
+            setResult(RESULT_SWITCH_CAMERA);
+            finish();
+        });
         Button cancel = new Button(this);
         cancel.setText(R.string.cancel);
         cancel.setOnClickListener(v -> finish());
-        for (Button button : new Button[]{resolution, shutter, cancel}) {
+        for (Button button : new Button[]{switchCamera, resolution, shutter, cancel}) {
             buttons.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
         }
         root.addView(buttons);
@@ -315,6 +326,7 @@ public class UsbCameraActivity extends Activity implements TextureView.SurfaceTe
         if (stream == null || stream.mode != selectedMode || stream.revision != owner.revision
                 || !stream.firstFrame.get()) return;
         capturing = true;
+        switchCamera.setEnabled(false);
         shutter.setEnabled(false);
         resolution.setEnabled(false);
         status.setText(R.string.camera_usb_capturing);
