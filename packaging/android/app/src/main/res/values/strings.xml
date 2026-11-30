@@ -32,7 +32,7 @@
     <string name="camera_choose">Select camera</string>
     <string name="camera_default">Default camera</string>
     <string name="camera_switch">Switch</string>
-    <string name="camera_ask_each_time">Ask every time</string>
+    <string name="camera_clear_default">Clear default</string>
     <string name="camera_open">Open</string>
     <string name="camera_permission_denied">Camera or USB permission denied. Grant permission and try again.</string>
     <string name="camera_usb_connecting">Connecting to USB camera…</string>

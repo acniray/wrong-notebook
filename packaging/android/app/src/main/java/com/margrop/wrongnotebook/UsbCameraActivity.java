@@ -51,6 +51,7 @@ import java.util.concurrent.atomic.AtomicLong;
 /** 仅使用 AUSBC 的底层 UVC 采集模块，不依赖录像、音频或 OpenGL 渲染框架。 */
 public class UsbCameraActivity extends Activity implements TextureView.SurfaceTextureListener {
     static final int RESULT_SWITCH_CAMERA = RESULT_FIRST_USER;
+    static final String EXTRA_SWITCH_CAMERA = "switchUsbCamera";
     static final String EXTRA_DEVICE_NAME = "usbDeviceName";
     static final String EXTRA_OUTPUT_PATH = "usbOutputPath";
     private static final String TAG = "UsbCameraActivity";
@@ -155,7 +156,7 @@ public class UsbCameraActivity extends Activity implements TextureView.SurfaceTe
             if (capturing || isFinishing()) return;
             // 先安排释放当前原生会话，再让 MainActivity 打开所选相机。
             stopSession();
-            setResult(RESULT_SWITCH_CAMERA);
+            setResult(RESULT_SWITCH_CAMERA, new Intent().putExtra(EXTRA_SWITCH_CAMERA, true));
             finish();
         });
         Button cancel = new Button(this);
@@ -256,6 +257,7 @@ public class UsbCameraActivity extends Activity implements TextureView.SurfaceTe
 
     private void setWaiting() {
         ready = false;
+        switchCamera.setEnabled(!capturing);
         shutter.setEnabled(false);
         resolution.setEnabled(!modes.isEmpty());
         status.setText(R.string.camera_usb_connecting);

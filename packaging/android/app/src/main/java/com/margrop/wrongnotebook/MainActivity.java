@@ -591,7 +591,7 @@ public class MainActivity extends Activity {
             labels[i + 1] = getString(R.string.camera_usb_device, UsbCameraDevices.label(device));
             if (choice[0] == -1 && UsbCameraDevices.key(device).equals(remembered)) choice[0] = i + 1;
         }
-        if (choice[0] < 0) choice[0] = forCapture || devices.isEmpty() ? 0 : -1;
+        if (choice[0] < 0 && forCapture) choice[0] = 0;
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
                 .setTitle(forCapture ? R.string.camera_choose : R.string.camera_default)
                 .setSingleChoiceItems(labels, choice[0], (d, which) -> choice[0] = which)
@@ -609,7 +609,7 @@ public class MainActivity extends Activity {
                     if (forCapture) dismissCameraChooser();
                 });
         if (!forCapture) {
-            builder.setNeutralButton(R.string.camera_ask_each_time, (d, which) ->
+            builder.setNeutralButton(R.string.camera_clear_default, (d, which) ->
                     getPreferences(MODE_PRIVATE).edit().remove(KEY_CAMERA_SOURCE).apply());
         }
         builder.show();
@@ -715,7 +715,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == REQUEST_FILE_CHOOSER) {
-            if (resultCode == UsbCameraActivity.RESULT_SWITCH_CAMERA && fileCallback != null) {
+            if (resultCode == UsbCameraActivity.RESULT_SWITCH_CAMERA && fileCallback != null
+                    && data != null && data.getBooleanExtra(UsbCameraActivity.EXTRA_SWITCH_CAMERA, false)) {
                 // 用户主动切换相机，保留本次网页文件回调，选择后继续拍照。
                 cameraFile = null;
                 cameraUri = null;
