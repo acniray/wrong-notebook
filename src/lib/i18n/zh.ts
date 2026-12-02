@@ -2199,6 +2199,7 @@ export const zh = {
                 preparing: "请求已接收",
                 queued: "正在排队",
                 model: "等待模型返回",
+                reasoning: "模型正在推理",
                 writing: "正在生成解析",
                 saving: "正在保存解答",
             },

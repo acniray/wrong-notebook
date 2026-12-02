@@ -45,7 +45,7 @@ export type BackgroundTaskKind =
     | 'exam';            // 生成试卷
 
 export type BackgroundTaskStatus = 'running' | 'succeeded' | 'failed';
-export type BackgroundTaskPhase = 'preparing' | 'queued' | 'model' | 'writing' | 'saving';
+export type BackgroundTaskPhase = 'preparing' | 'queued' | 'model' | 'reasoning' | 'writing' | 'saving';
 
 export interface BackgroundTask {
     id: string;

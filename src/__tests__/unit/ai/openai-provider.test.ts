@@ -74,18 +74,22 @@ describe('OpenAI Provider 响应解析', () => {
         });
     });
 
-    it('重新解答只转发流式正文，保存回复全文和用量', async () => {
+    it('报告推理开始，解析预览只转发正文', async () => {
         const previews = vi.fn();
+        const onReasoningStarted = vi.fn();
         const observer = vi.fn();
         provider.observeCompletions(observer);
         async function* chunks() {
             yield { choices: [{ delta: { reasoning_content: '<analysis>草稿</analysis>' } }] };
+            yield { choices: [{ delta: { reasoning: '草稿续段' } }] };
+            expect(onReasoningStarted.mock.calls).toEqual([[]]);
+            expect(previews).not.toHaveBeenCalled();
             yield { choices: [{ delta: { content: '<answer_text>2</answer_text><analysis>先列式。\n\n' } }] };
             yield { model: 'gpt-4o', choices: [{ delta: { content: '然后计算。</analysis>' }, finish_reason: 'stop' }] };
             yield { choices: [], usage: { prompt_tokens: 12, completion_tokens: 34 } };
         }
         mockCompletionCreate.mockResolvedValueOnce(chunks());
-        const result = await provider.reanswerQuestion('求 1+1', 'zh', null, undefined, null, undefined, { onAnalysisPreview: previews });
+        const result = await provider.reanswerQuestion('求 1+1', 'zh', null, undefined, null, undefined, { onAnalysisPreview: previews, onReasoningStarted });
 
         expect(mockCompletionCreate).toHaveBeenCalledWith(expect.objectContaining({ stream: true }), expect.any(Object));
         expect(previews.mock.calls).toEqual([['先列式。'], ['先列式。\n\n然后计算。']]);

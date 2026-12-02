@@ -2200,6 +2200,7 @@ export const en = {
                 preparing: "Request received",
                 queued: "Waiting in the queue",
                 model: "Waiting for the model",
+                reasoning: "Model is reasoning",
                 writing: "Writing the explanation",
                 saving: "Saving the solution",
             },

@@ -118,7 +118,10 @@ describe('POST /api/error-items/:id/reanswer', () => {
             'data:image/png;base64,QUJD',
             '三年级上',
             undefined,
-            { questionType: 'calculation', knowledgePoints: ['加法'], customQuestionTypes: [], onAnalysisPreview: expect.any(Function) },
+            {
+                questionType: 'calculation', knowledgePoints: ['加法'], customQuestionTypes: [],
+                onAnalysisPreview: expect.any(Function), onReasoningStarted: expect.any(Function),
+            },
         );
         expect(mocks.errorItem.update).toHaveBeenCalledWith(expect.objectContaining({ data: { answerText: '$2$', analysis: '1 加 1 等于 2' } }));
         expect(await response.json()).toEqual({ answerText: '$2$', analysis: '1 加 1 等于 2' });
@@ -137,22 +140,30 @@ describe('POST /api/error-items/:id/reanswer', () => {
             undefined,
             '三年级上',
             undefined,
-            { questionType: null, knowledgePoints: [], customQuestionTypes: [], onAnalysisPreview: expect.any(Function) },
+            {
+                questionType: null, knowledgePoints: [], customQuestionTypes: [],
+                onAnalysisPreview: expect.any(Function), onReasoningStarted: expect.any(Function),
+            },
         );
     });
 
-    it('展示解析预览并等答案写入后才完成任务', async () => {
+    it('展示推理状态和解析预览，并等答案写入后才完成任务', async () => {
         mocks.errorItem.findUnique.mockResolvedValue(item);
         const solution = { answerText: '2', analysis: '完整解法' };
+        let publishPreview!: () => void;
         let finishModel!: (value: typeof solution) => void;
         let save!: (value: typeof solution) => void;
         mocks.reanswerQuestion.mockImplementationOnce((...args: Parameters<AIService['reanswerQuestion']>) => {
-            args[6]?.onAnalysisPreview?.('先列式。');
+            args[6]?.onReasoningStarted?.();
+            publishPreview = () => args[6]?.onAnalysisPreview?.('先列式。');
             return new Promise((resolve) => { finishModel = resolve; });
         });
         mocks.errorItem.update.mockImplementationOnce(() => new Promise((resolve) => { save = resolve; }));
 
         const first = reanswer();
+        await vi.waitFor(() => expect(listBackgroundTasks('user-1')[0]).toMatchObject({ phase: 'reasoning' }));
+        expect(listBackgroundTasks('user-1')[0]).not.toHaveProperty('analysisPreview');
+        publishPreview();
         await vi.waitFor(() => expect(listBackgroundTasks('user-1')[0]).toMatchObject({ phase: 'writing', analysisPreview: '先列式。' }));
         expect(mocks.errorItem.update).not.toHaveBeenCalled();
 

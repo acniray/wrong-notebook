@@ -88,6 +88,7 @@ async function handlePost(
                     knowledgePoints: item.tags?.map((tag) => tag.name) ?? [],
                     customQuestionTypes,
                     onAnalysisPreview: handle.setAnalysisPreview,
+                    onReasoningStarted: () => handle.setPhase('reasoning'),
                 });
             });
             if (!result.answerText.trim() && !result.analysis.trim()) throw new Error('EMPTY_ANSWER');
