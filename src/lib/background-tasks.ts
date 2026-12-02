@@ -58,7 +58,7 @@ export interface BackgroundTask {
     phase?: BackgroundTaskPhase;
     /** 正在生成的解析预览，只在任务进行中保存在内存。 */
     analysisPreview?: string;
-    /** 渠道返回的推理原文，仅在运行中的任务内保留。 */
+    /** 渠道返回的推理原文，暂存在任务内存里。 */
     reasoningPreview?: string;
     error: string | null;
     /** 可跳转查看的页面 */
@@ -105,6 +105,7 @@ export const FINISHED_TASK_TTL_MS = 30 * 60 * 1000;
 /** 每个用户最多保留的已结束事务数 */
 const MAX_FINISHED_PER_USER = 30;
 const MAX_REASONING_PREVIEW_CHARS = 24_000;
+const FINISHED_REASONING_TTL_MS = 5 * 60 * 1000;
 
 /** 服务重启时仍在进行的事务记录的错误码 */
 export const SERVER_RESTARTED = 'SERVER_RESTARTED';
@@ -198,7 +199,10 @@ function prune(now: number) {
     ensureLoaded();
     let removed = false;
     for (const [id, task] of tasks) {
-        if (task.finishedAt && now - Date.parse(task.finishedAt) > FINISHED_TASK_TTL_MS) {
+        if (!task.finishedAt) continue;
+        const finishedFor = now - Date.parse(task.finishedAt);
+        if (finishedFor >= FINISHED_REASONING_TTL_MS) delete task.reasoningPreview;
+        if (finishedFor > FINISHED_TASK_TTL_MS) {
             tasks.delete(id);
             removed = true;
         }
@@ -239,7 +243,6 @@ function createTask(input: BackgroundTaskInput, target: string | null): Backgrou
         task.status = status;
         delete task.phase;
         delete task.analysisPreview;
-        delete task.reasoningPreview;
         task.error = error;
         task.finishedAt = new Date().toISOString();
         scheduleSave();

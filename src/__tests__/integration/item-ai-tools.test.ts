@@ -177,7 +177,7 @@ describe('POST /api/error-items/:id/reanswer', () => {
         expect(await (await first).json()).toEqual(solution);
         expect(listBackgroundTasks('user-1')[0]).toMatchObject({ status: 'succeeded' });
         expect(listBackgroundTasks('user-1')[0]).not.toHaveProperty('analysisPreview');
-        expect(listBackgroundTasks('user-1')[0]).not.toHaveProperty('reasoningPreview');
+        expect(listBackgroundTasks('user-1')[0]).toHaveProperty('reasoningPreview', '先判断题型。\n再选择方法。');
     });
 
     it('题目为空或 AI 没有返回解答时不覆盖', async () => {

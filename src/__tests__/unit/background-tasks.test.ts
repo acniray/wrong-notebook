@@ -184,7 +184,7 @@ describe('后台事务持久化', () => {
         expect(listBackgroundTasks('u1')[0]).not.toHaveProperty('analysisPreview');
     });
 
-    it('推理原文仅供任务所属用户查看，限制内存用量并在任务结束后清除', () => {
+    it('推理原文仅供任务所属用户查看，限制内存用量并在任务结束五分钟后清除', () => {
         const task = startBackgroundTask({ userId: 'u1', kind: 'reanswer' });
         task.setPhase('model');
         task.appendReasoning('旧内容' + '字'.repeat(24_000) + '最后一段');
@@ -195,9 +195,16 @@ describe('后台事务持久化', () => {
         expect(listBackgroundTasks('u2')).toEqual([]);
         flushBackgroundTasksForTest();
         expect(JSON.parse(readFileSync(file, 'utf8'))[0]).not.toHaveProperty('reasoningPreview');
-        task.succeed();
-        task.appendReasoning('已结束');
-        expect(listBackgroundTasks('u1')[0]).not.toHaveProperty('reasoningPreview');
+        vi.useFakeTimers();
+        try {
+            task.succeed();
+            task.appendReasoning('已结束');
+            expect(listBackgroundTasks('u1')[0].reasoningPreview).toBe(snapshot.reasoningPreview);
+            vi.advanceTimersByTime(5 * 60 * 1000);
+            expect(listBackgroundTasks('u1')[0]).not.toHaveProperty('reasoningPreview');
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('清除已结束的事务后写盘，重启后不再出现', () => {
