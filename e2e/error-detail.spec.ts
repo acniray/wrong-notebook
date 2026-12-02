@@ -58,6 +58,18 @@ test('在后台任务逐段查看解析，刷新后接回同一个重新解答�
     expect((await scenario.model()).calls.filter((call) => call.operation === 'reanswer')).toHaveLength(1);
 });
 
+test('验收模型生成的解析配图会出现在解析卡片中', async ({ page, scenario }) => {
+    const item = await scenario.item();
+    await scenario.login(page);
+    await page.goto(`/error-items/${item.id}`);
+    const explanation = card(page, /^解析$/);
+    const response = page.waitForResponse((res) => res.url().endsWith(`/api/error-items/${item.id}/analysis-figure`) && res.request().method() === 'POST');
+    await explanation.getByRole('button', { name: '生成解析配图' }).click();
+    expect((await response).ok()).toBeTruthy();
+    await expect(explanation.getByRole('img', { name: '题目配图' })).toBeVisible();
+    expect((await scenario.model()).calls.filter((call) => call.operation === 'analysis-figure')).toHaveLength(1);
+});
+
 /** 在浏览器中解码保存的 JPEG，读取指定位置的像素颜色 */
 async function inspectJpeg(page: Page, dataUrl: string, points: Array<[number, number]>) {
     return page.evaluate(async ({ url, samples }) => {

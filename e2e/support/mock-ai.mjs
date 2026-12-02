@@ -114,6 +114,7 @@ export async function startMockAI() {
             const system = typeof messages[0]?.content === 'string' ? messages[0].content : '';
             const image = messages.some((message) => Array.isArray(message.content) && message.content.some((part) => part.type === 'image_url'));
             const operation = system.includes('【分题输出协议】') ? 'split' : system.includes('【文字修正输出协议】') ? 'fix-text' : image ? 'analysis' : /"probability"/.test(system) ? 'mastery' : /"correct"/.test(system) ? 'grade' :
+                system.includes('<analysis_figure_svg>') ? 'analysis-figure' :
                 system.includes('【可选知识点】') ? 'tag-suggest' :
                 system.includes('<mistake_status>内容') && !system.includes('<question_text>内容') ? 'reanswer' :
                 /"gradeSemester"/.test(system) && !/question_text|"questionText"/.test(system) ? 'grade-recognition' : /question_text|"questionText"/.test(system) ? 'variant' : 'unknown';
@@ -174,6 +175,12 @@ export async function startMockAI() {
                             `<answer_text>E2E 答案：${question.slice(0, 12)}</answer_text><analysis>按题意逐步计算。</analysis><knowledge_points>一元一次方程</knowledge_points>` +
                             '<wrong_answer_text></wrong_answer_text><mistake_status>unknown</mistake_status><mistake_analysis></mistake_analysis>' +
                             '<subject>数学</subject><difficulty_stars>2</difficulty_stars><question_type>calculation</question_type><grade_semester>初二上</grade_semester>' }, finish_reason: 'stop' }],
+                        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
+                }
+                if (operation === 'analysis-figure') {
+                    const content = `<analysis_has_figure>true</analysis_has_figure><analysis_figure_svg>${FIGURE}</analysis_figure_svg>`;
+                    return json(response, 200, { id: `e2e-${state.id}-${state.calls.length}`, object: 'chat.completion', created: 0, model: 'e2e-mock-model',
+                        choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
                         usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
                 }
                 if (operation === 'tag-suggest') {
