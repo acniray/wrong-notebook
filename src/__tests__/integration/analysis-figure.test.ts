@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     user: { findUnique: vi.fn() },
-    errorItem: { findUnique: vi.fn(), update: vi.fn() },
+    errorItem: { findUnique: vi.fn(), updateMany: vi.fn() },
     generateAnalysisFigure: vi.fn(),
     consumeAiQuota: vi.fn(),
     session: { user: { email: 'user@example.com' }, expires: '2099-01-01' } as { user: { email: string }; expires: string } | null,
@@ -37,7 +37,7 @@ describe('POST /api/error-items/:id/analysis-figure', () => {
             analysis: '作高 AD，面积为底乘高的一半',
             figureSvg: null,
         });
-        mocks.errorItem.update.mockImplementation(async ({ data }) => data);
+        mocks.errorItem.updateMany.mockResolvedValue({ count: 1 });
         mocks.consumeAiQuota.mockResolvedValue(null);
         resetBackgroundTasksForTest();
     });
@@ -51,7 +51,7 @@ describe('POST /api/error-items/:id/analysis-figure', () => {
         expect(mocks.generateAnalysisFigure).toHaveBeenCalledWith('如图，求三角形面积', '作高 AD，面积为底乘高的一半', null);
         // 用量记在发起操作的用户名下
         expect(getAIService).toHaveBeenCalledWith({ userId: 'user-1', kind: 'figure' });
-        expect(mocks.errorItem.update).toHaveBeenCalledWith(expect.objectContaining({ data: { analysisFigureSvg: svg } }));
+        expect(mocks.errorItem.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { analysisFigureSvg: svg } }));
         expect(await response.json()).toEqual({ analysisFigureSvg: svg });
     });
 
@@ -72,7 +72,7 @@ describe('POST /api/error-items/:id/analysis-figure', () => {
         const response = await call();
 
         expect(response.status).toBe(200);
-        expect(mocks.errorItem.update).toHaveBeenCalledWith(expect.objectContaining({ data: { analysisFigureSvg: null } }));
+        expect(mocks.errorItem.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { analysisFigureSvg: null } }));
         expect(await response.json()).toEqual({ analysisFigureSvg: null });
     });
 
@@ -90,8 +90,20 @@ describe('POST /api/error-items/:id/analysis-figure', () => {
         expect((await noAnalysis.json()).message).toBe('NO_ANALYSIS');
 
         expect(mocks.generateAnalysisFigure).not.toHaveBeenCalled();
-        expect(mocks.errorItem.update).not.toHaveBeenCalled();
+        expect(mocks.errorItem.updateMany).not.toHaveBeenCalled();
         expect(mocks.consumeAiQuota).not.toHaveBeenCalled();
+    });
+
+    it('生成期间解析变化时拒绝保存旧图解', async () => {
+        mocks.generateAnalysisFigure.mockResolvedValue({ hasFigure: true, figureSvg: svg });
+        mocks.errorItem.updateMany.mockResolvedValueOnce({ count: 0 });
+        const response = await call();
+        expect(response.status).toBe(409);
+        expect((await response.json()).message).toBe('ANALYSIS_CHANGED');
+        expect(mocks.errorItem.updateMany).toHaveBeenCalledWith({
+            where: { id: 'e1', userId: 'user-1', questionText: '如图，求三角形面积', analysis: '作高 AD，面积为底乘高的一半', figureSvg: null },
+            data: { analysisFigureSvg: svg },
+        });
     });
 
     it('AI 错误码透传给前端', async () => {

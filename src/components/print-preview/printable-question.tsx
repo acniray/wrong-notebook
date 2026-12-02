@@ -127,18 +127,17 @@ export const PrintableQuestion = memo(function PrintableQuestion({
                 originalImage
             )}
 
+            {options.showAnalysis && item.analysis && (
+                <div className="mb-4">
+                    <h3 className="font-semibold mb-2">{t.printPreview?.analysis || 'Analysis'}:</h3>
+                    <MarkdownRenderer content={item.analysis} analysisFigureSvg={item.analysisFigureSvg} />
+                </div>
+            )}
+
             {options.showAnswers && item.answerText && (
                 <div className="mb-4">
                     <h3 className="font-semibold mb-2">{t.printPreview?.referenceAnswer || 'Reference Answer'}:</h3>
                     <MarkdownRenderer content={item.answerText} />
-                </div>
-            )}
-
-            {options.showAnalysis && item.analysis && (
-                <div className="mb-4">
-                    <h3 className="font-semibold mb-2">{t.printPreview?.analysis || 'Analysis'}:</h3>
-                    <MarkdownRenderer content={item.analysis} />
-                    {item.analysisFigureSvg && <QuestionFigure svg={item.analysisFigureSvg} />}
                 </div>
             )}
 

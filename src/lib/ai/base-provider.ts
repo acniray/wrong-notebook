@@ -415,11 +415,13 @@ export abstract class BaseAIProvider implements AIService {
                 deadlineAt: flowDeadline(Date.now()),
             });
             logger.debug({ rawResponse: text }, 'Analysis figure AI raw response');
-            const hasFigure = extractTag(text, 'analysis_has_figure')?.trim().toLowerCase() === 'true';
+            const hasFigure = extractTag(text, 'analysis_has_figure')?.trim().toLowerCase();
+            if (hasFigure === 'false') return { hasFigure: false, figureSvg: null };
             const svg = sanitizeFigureSvg(extractTag(text, 'analysis_figure_svg'));
-            if (!hasFigure || !svg) return { hasFigure: false, figureSvg: null };
+            if (hasFigure !== 'true' || !svg) throw new Error('AI_RESPONSE_ERROR');
             const valid = await this.ensureValidFigureSvg(svg, flowDeadline(Date.now()));
-            return { hasFigure: !!valid, figureSvg: valid };
+            if (!valid) throw new Error('AI_RESPONSE_ERROR');
+            return { hasFigure: true, figureSvg: valid };
         } catch (error) {
             logger.error({ error, stack: error instanceof Error ? error.stack : undefined }, 'Error during analysis figure SVG generation');
             this.handleError(error);

@@ -49,7 +49,7 @@ export function GenerateAnalysisFigureButton({ errorItemId, onDone, onReload }: 
         initiatedHere.current = true;
         try {
             const updated = await apiClient.post<{ analysisFigureSvg: string | null }>(
-                `/api/error-items/${errorItemId}/analysis-figure`, {}, { recoverable: true }
+                `/api/error-items/${errorItemId}/analysis-figure`, {}, { timeout: 600_000, recoverable: true }
             );
             onDone(updated.analysisFigureSvg);
             if (!updated.analysisFigureSvg) toast.info(t.figure.analysisFigureEmpty);
@@ -62,7 +62,7 @@ export function GenerateAnalysisFigureButton({ errorItemId, onDone, onReload }: 
                 const code = errorStringField(error instanceof ApiError ? error.data : null, "message");
                 const mapped = (t.errors as Record<string, unknown>)[code];
                 frontendLogger.error('[GenerateAnalysisFigure]', 'Failed to generate analysis figure', { code });
-                toast.error(code === "NO_ANALYSIS" ? t.figure.analysisFigureNoAnalysis : typeof mapped === "string" ? mapped : t.figure.analysisFigureFailed);
+                toast.error(code === "NO_ANALYSIS" ? t.figure.analysisFigureNoAnalysis : code === "ANALYSIS_CHANGED" ? t.figure.analysisFigureChanged : typeof mapped === "string" ? mapped : t.figure.analysisFigureFailed);
             }
         } finally {
             setRunning(false);

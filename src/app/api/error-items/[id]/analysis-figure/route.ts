@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAIService } from "@/lib/ai";
-import { notFound, badRequest, internalError, taskAlreadyRunning } from "@/lib/api-errors";
+import { notFound, badRequest, conflict, internalError, taskAlreadyRunning } from "@/lib/api-errors";
 import { withUser } from "@/lib/api-handler";
 import type { AuthenticatedContext } from "@/lib/api-handler";
 import { createLogger } from "@/lib/logger";
@@ -59,17 +59,20 @@ async function handlePost(
         const updated = await runReservedTask(handle, async () => {
             const ai = await getAIService({ userId: user.id, kind: 'figure' });
             const figure = await ai.generateAnalysisFigure(item.questionText ?? '', item.analysis ?? '', item.figureSvg);
-            return prisma.errorItem.update({
-                where: { id },
+            // 模型运行期间可能重新解答、编辑题干或重绘原图；只保存与读取快照一致的结果。
+            const saved = await serializeWrite(() => prisma.errorItem.updateMany({
+                where: { id, userId: user.id, questionText: item.questionText, analysis: item.analysis, figureSvg: item.figureSvg },
                 data: { analysisFigureSvg: figure.figureSvg },
-                select: { analysisFigureSvg: true },
-            });
+            }));
+            if (!saved.count) throw new Error('ANALYSIS_CHANGED');
+            return { analysisFigureSvg: figure.figureSvg };
         });
 
         logger.info({ errorItemId: id, svgLength: updated.analysisFigureSvg?.length ?? 0 }, 'Analysis figure generated');
         return NextResponse.json(updated);
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
+        if (message === 'ANALYSIS_CHANGED') return conflict(message);
         logger.error({ error: message }, 'Error generating analysis figure');
         // AI 错误码交给前端映射为提示文案
         return internalError(message.startsWith('AI_') ? message.split(':')[0] : "Failed to generate analysis figure");

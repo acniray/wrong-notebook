@@ -17,6 +17,8 @@ interface QuestionFigureProps {
     source?: string | null;
     align?: FigureAlign | string | null;
     className?: string;
+    analysis?: boolean;
+    onEnlarge?: (src: string) => void;
 }
 
 const ALIGN_CLASS: Record<FigureAlign, string> = {
@@ -29,7 +31,7 @@ const ALIGN_CLASS: Record<FigureAlign, string> = {
  * 题目的配图。用 <img> 加载 data URI，SVG 中即使有脚本也不会执行；
  * 固定白色背景，深色模式和打印时黑色线条都清晰可见。选择原图或 SVG 缺失时显示裁剪原图，上传配图同理。
  */
-export function QuestionFigure({ svg, image, uploadImage, source, scale, align, className }: QuestionFigureProps) {
+export function QuestionFigure({ svg, image, uploadImage, source, scale, align, className, analysis, onEnlarge }: QuestionFigureProps) {
     const { t } = useLanguage();
     const effectiveSource = normalizeFigureSource(source, { svg, image, upload: uploadImage });
     const src = effectiveSource === "upload"
@@ -45,15 +47,23 @@ export function QuestionFigure({ svg, image, uploadImage, source, scale, align, 
         : figureAlign === "right"
             ? { marginLeft: "auto", marginRight: 0 }
             : {};
+    const alt = analysis ? t.figure.analysisFigureAlt : t.figure.alt;
+    const imageElement = (
+        <img
+            src={src}
+            alt={alt}
+            className={cn(ALIGN_CLASS[figureAlign], "block h-auto max-w-full rounded border bg-white p-2")}
+            // zoom 同时改变显示尺寸和布局占位，打印时也生效；宽图缩小时同步收紧宽度上限。
+            style={{ ...alignMargin, maxHeight: 360, zoom: figureScale / 100, maxWidth: `${Math.min(figureScale, 100)}%` }}
+        />
+    );
     return (
-        <figure className={cn("question-figure my-3", className)}>
-            <img
-                src={src}
-                alt={t.figure.alt}
-                className={cn(ALIGN_CLASS[figureAlign], "block h-auto max-w-full rounded border bg-white p-2")}
-                // zoom 同时改变显示尺寸和布局占位，打印时也生效；宽图缩小时同步收紧宽度上限。
-                style={{ ...alignMargin, maxHeight: 360, zoom: figureScale / 100, maxWidth: `${Math.min(figureScale, 100)}%` }}
-            />
+        <figure className={cn("question-figure my-3 break-inside-avoid", className)}>
+            {onEnlarge ? (
+                <button type="button" className="block w-full cursor-zoom-in" aria-label={analysis ? t.figure.analysisFigureEnlarge : alt} onClick={() => onEnlarge(src)}>
+                    {imageElement}
+                </button>
+            ) : imageElement}
         </figure>
     );
 }

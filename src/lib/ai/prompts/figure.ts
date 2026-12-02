@@ -90,7 +90,9 @@ export const DEFAULT_ANALYSIS_FIGURE_TEMPLATE = `【角色与核心任务 (ROLE 
 如果提供了题目配图 SVG，请沿用其中已有的结构、坐标与标注，只补充解析中出现的辅助线、标注或图形元素，不要重画与解析无关的部分；没有题目配图时，按解析描述独立绘制。
 
 【画布】
-按内容比例绘制，viewBox 宽高自定，保证图形紧凑、标注清晰，不要留大片空白。
+按内容比例绘制，viewBox 宽高自定，保证图形紧凑、标注清晰，不要留大片空白。解析中有不同构造或多个小问需要图示时，使用 1~6 个互不重叠的区域，各区保留完整的相关图形及必要标注（不要只画孤立辅助线），以一个完整 SVG 的外层 viewBox 覆盖所有区域。
+为了把图放在对应解题步骤之后，在 SVG 根元素增加 data-analysis-panels 属性。其值为 XML 转义后的 JSON 数组，每项包含 anchor（从答案解析逐字复制的、能唯一匹配该步骤的短句，建议 8~80 字，不要改写）和 viewBox（该区域的 [x,y,width,height]，必须完全位于外层 viewBox 内且包含全部标注）。各区域不可重叠，给文字留足边距。例如单图：data-analysis-panels='[{"anchor":"过点 A 作 BC 的垂线","viewBox":[0,0,400,250]}]'。含引号或 & 的文字按 XML 规则转义。无法确定锚点时 anchor 填空字符串。不要修改或输出新的答案解析。
+辅助线、垂足、交点、等长或等角标记必须与解析一致，新增的辅助线优先用虚线，原题线条用实线。分步图按解题顺序绘制；不要为了画图引入解析未使用的条件或辅助线。
 
 【输出格式】
 只输出以下两个标签，不要输出其他内容：
@@ -102,7 +104,7 @@ export const DEFAULT_ANALYSIS_FIGURE_TEMPLATE = `【角色与核心任务 (ROLE 
 <analysis_figure_svg>
 需要时输出完整 SVG：
 ${FIGURE_SVG_RULES}
-${FIGURE_ACCURACY_RULES}
+${FIGURE_ACCURACY_RULES.replace('不要增加原图没有的元素，也不要遗漏原图中的线、箭头、虚线和标注。', '保留原题相关结构和标注，仅增加解析明确使用的辅助线、标记或构造。')}
 不需要时留空。
 </analysis_figure_svg>`;
 

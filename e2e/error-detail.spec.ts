@@ -76,6 +76,11 @@ test('错题详情页显示各区块，编辑后保存并在刷新后保留', as
     expect(Math.abs(questionBox!.y - analysisBox!.y)).toBeLessThan(8);
     expect(Math.max(questionBox!.y, analysisBox!.y) + Math.min(questionBox!.height, analysisBox!.height)).toBeLessThan(900);
 
+    await expect(card(page, /^解析$/).getByRole('button', { name: '生成解析配图' })).toBeVisible();
+    const answerBox = await card(page, '参考答案').boundingBox();
+    expect(answerBox).not.toBeNull();
+    expect(answerBox!.y).toBeGreaterThanOrEqual(analysisBox!.y + analysisBox!.height - 1);
+
     // 移动端恢复单列堆叠，解析排在题目之后
     await page.setViewportSize({ width: 390, height: 844 });
     const stackedQuestionBox = await card(page, '题目').boundingBox();
