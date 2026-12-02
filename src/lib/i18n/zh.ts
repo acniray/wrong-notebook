@@ -2074,7 +2074,7 @@ export const zh = {
             analysisFigure: "生成解析配图",
             analysisFigureAlt: "解析配图",
             analysisFigureEnlarge: "放大解析配图",
-            analysisFigureChanged: "生成期间题目或解析已更新，请重新生成配图。",
+            analysisFigureChanged: "生成期间题目、解析或配图已更新，已保留最新数据，请重新生成配图。",
             analysisFigureEmpty: "解析不需要配图，已清除解析配图",
             analysisFigureNoAnalysis: "解析为空，无法生成配图",
             analysisFigureFailed: "生成解析配图失败",

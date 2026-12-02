@@ -28,7 +28,7 @@ async function handlePost(
     try {
         const item = await prisma.errorItem.findUnique({
             where: { id },
-            select: { userId: true, shortId: true, questionText: true, analysis: true, figureSvg: true },
+            select: { userId: true, shortId: true, questionText: true, analysis: true, figureSvg: true, analysisFigureSvg: true },
         });
         if (!item || item.userId !== user.id) {
             return notFound("Item not found");
@@ -59,9 +59,14 @@ async function handlePost(
         const updated = await runReservedTask(handle, async () => {
             const ai = await getAIService({ userId: user.id, kind: 'figure' });
             const figure = await ai.generateAnalysisFigure(item.questionText ?? '', item.analysis ?? '', item.figureSvg);
-            // 模型运行期间可能重新解答、编辑题干或重绘原图；只保存与读取快照一致的结果。
+            // 服务商返回异常（含 true/false 与 SVG 不一致）时不得覆盖已有配图。
+            if (!((figure.hasFigure === true && typeof figure.figureSvg === 'string' && figure.figureSvg.trim()) ||
+                (figure.hasFigure === false && figure.figureSvg === null))) {
+                throw new Error('AI_RESPONSE_ERROR');
+            }
+            // 模型运行期间可能重新解答、编辑题干、重绘原图或修改已有解析配图。
             const saved = await serializeWrite(() => prisma.errorItem.updateMany({
-                where: { id, userId: user.id, questionText: item.questionText, analysis: item.analysis, figureSvg: item.figureSvg },
+                where: { id, userId: user.id, questionText: item.questionText, analysis: item.analysis, figureSvg: item.figureSvg, analysisFigureSvg: item.analysisFigureSvg },
                 data: { analysisFigureSvg: figure.figureSvg },
             }));
             if (!saved.count) throw new Error('ANALYSIS_CHANGED');

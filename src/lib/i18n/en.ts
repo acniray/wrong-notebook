@@ -2075,7 +2075,7 @@ export const en = {
             analysisFigure: "Generate analysis figure",
             analysisFigureAlt: "Analysis figure",
             analysisFigureEnlarge: "Enlarge analysis figure",
-            analysisFigureChanged: "The question or explanation changed during generation. Please regenerate the figure.",
+            analysisFigureChanged: "The question, explanation, or figure changed during generation. The latest data was kept; please regenerate the figure.",
             analysisFigureEmpty: "The analysis needs no figure; existing analysis figure cleared",
             analysisFigureNoAnalysis: "Analysis is empty; cannot generate a figure",
             analysisFigureFailed: "Failed to generate the analysis figure",

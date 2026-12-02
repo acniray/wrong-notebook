@@ -10,7 +10,7 @@ import { parseNarration, sanitizeSvgAnimation } from '../svg-animation';
 import type { NarrationSegment } from '../svg-animation';
 import { parseLatexFix } from './latex-fix';
 import { getAppConfig } from '../config';
-import { parseGradeRecognition, parseMasteryEvaluation, parseAnswerGrading, normalizeSubject, parseTagSuggestion, parseDifficultyStars, parseQuestionType, parseFigure } from './schema';
+import { parseGradeRecognition, parseMasteryEvaluation, parseAnswerGrading, normalizeSubject, parseTagSuggestion, parseDifficultyStars, parseQuestionType, parseFigure, stripThinkingTags } from './schema';
 import { extractTag, parseQuestionResponse, splitKnowledgePoints } from './response-parser';
 import { prefetchSubjectTags } from './tag-service';
 import { createLogger } from '../logger';
@@ -416,8 +416,11 @@ export abstract class BaseAIProvider implements AIService {
             });
             logger.debug({ rawResponse: text }, 'Analysis figure AI raw response');
             const hasFigure = extractTag(text, 'analysis_has_figure')?.trim().toLowerCase();
-            if (hasFigure === 'false') return { hasFigure: false, figureSvg: null };
-            const svg = sanitizeFigureSvg(extractTag(text, 'analysis_figure_svg'));
+            const rawSvg = extractTag(text, 'analysis_figure_svg');
+            // extractTag 对紧邻的空标签返回 null；只有完整的空 SVG 标签加明确 false 才允许清空。
+            const emptySvg = rawSvg === '' || (rawSvg === null && /<analysis_figure_svg><\/analysis_figure_svg>/.test(stripThinkingTags(text)));
+            if (hasFigure === 'false' && emptySvg) return { hasFigure: false, figureSvg: null };
+            const svg = sanitizeFigureSvg(rawSvg);
             if (hasFigure !== 'true' || !svg) throw new Error('AI_RESPONSE_ERROR');
             const valid = await this.ensureValidFigureSvg(svg, flowDeadline(Date.now()));
             if (!valid) throw new Error('AI_RESPONSE_ERROR');

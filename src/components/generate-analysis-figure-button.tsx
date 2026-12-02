@@ -58,11 +58,14 @@ export function GenerateAnalysisFigureButton({ errorItemId, onDone, onReload }: 
                 toast.info(t.errors.TASK_ALREADY_RUNNING);
                 initiatedHere.current = false;
                 await refresh();
+            } else if (error instanceof ApiError && error.status === 409 && errorStringField(error.data, "message") === "ANALYSIS_CHANGED") {
+                toast.error(t.figure.analysisFigureChanged);
+                if (onReload) await onReload();
             } else {
                 const code = errorStringField(error instanceof ApiError ? error.data : null, "message");
                 const mapped = (t.errors as Record<string, unknown>)[code];
                 frontendLogger.error('[GenerateAnalysisFigure]', 'Failed to generate analysis figure', { code });
-                toast.error(code === "NO_ANALYSIS" ? t.figure.analysisFigureNoAnalysis : code === "ANALYSIS_CHANGED" ? t.figure.analysisFigureChanged : typeof mapped === "string" ? mapped : t.figure.analysisFigureFailed);
+                toast.error(code === "NO_ANALYSIS" ? t.figure.analysisFigureNoAnalysis : typeof mapped === "string" ? mapped : t.figure.analysisFigureFailed);
             }
         } finally {
             setRunning(false);

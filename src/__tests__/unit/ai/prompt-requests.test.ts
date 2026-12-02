@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     generateAnalyzeRequest, generateSimilarQuestionRequest, generateReanswerRequest,
     generateGradeRecognitionRequest, generateGradingRequest, generateMasteryRequest,
-    generateTagSuggestRequest, generateGeogebraRequest, generateFigureRequest, generateFigureFixRequest, generateFigureReviewRequest,
+    generateTagSuggestRequest, generateGeogebraRequest, generateFigureRequest, generateFigureFixRequest, generateFigureReviewRequest, generateAnalysisFigureRequest,
     generateLatexFixRequest, generateSvgAnimationRequest, generateSvgNarrationRequest,
 } from '@/lib/ai/prompt-requests';
 import {
@@ -25,6 +25,7 @@ const requests: Array<[string, () => PromptRequest]> = [
     ['标签', () => generateTagSuggestRequest({ questionText: material, answerText: material, analysis: material, wrongAnswerText: material, mistakeAnalysis: material, subject: material, allowedTags: [material] })],
     ['GeoGebra', () => generateGeogebraRequest(material, material, material, material)],
     ['配图', () => generateFigureRequest(material)],
+    ['解析配图', () => generateAnalysisFigureRequest(material, material, svg)],
     ['配图修正', () => generateFigureFixRequest(svg, material)],
     ['配图比对', () => generateFigureReviewRequest(material, svg, { width: 800, height: 468, cropped: true })!],
     ['公式修复', () => generateLatexFixRequest({ analysis: { text: material, issues: [material] } })],
@@ -53,6 +54,22 @@ describe('AI 请求的材料边界', () => {
         expect(request.system).not.toContain(material);
         expect(request.system).toContain('SIMILAR');
         expect(JSON.parse(request.user).data.difficulty).toBe('medium');
+    });
+
+    it('解析配图专用规则不改变原题重绘和自定义教学模板', () => {
+        const request = generateAnalysisFigureRequest('如图', '过点 A 作高', svg);
+        for (const rule of ['先后顺序', '共线关系', '内角与外角', 'stroke-dasharray', '垂足和点名', '数值和单位', '未经证明的几何关系', '不得为了画图而重新解题', 'data-analysis-panels', 'anchor']) {
+            expect(request.system).toContain(rule);
+        }
+        const original = generateFigureRequest('如图').system;
+        expect(original).toContain('不要增加原图没有的元素');
+        expect(request.system).not.toContain('不要增加原图没有的元素');
+        const options = { customTemplate: '按学生当前水平引导思考。' };
+        for (const system of [original, generateAnalyzeRequest('zh', null, '数学', options).system, generateReanswerRequest('zh', '题目', '数学', options).system]) {
+            expect(system).not.toContain('data-analysis-panels');
+            expect(system).not.toContain('不得为了画图而重新解题');
+        }
+        expect(generateReanswerRequest('zh', '题目', '数学', options).system).toContain(options.customTemplate);
     });
 
     it('配图画布只接受合理范围内的整数尺寸', () => {
