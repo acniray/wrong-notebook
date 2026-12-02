@@ -82,7 +82,7 @@ export interface CompletionRequest {
     extraUserText?: string;
     /** 渠道支持时接收正式正文增量。 */
     onTextDelta?: (delta: string) => void;
-    onReasoningStarted?: () => void;
+    onReasoningDelta?: (delta: string) => void;
     /** 总时限到期时中止请求；由 run 设置，各提供商透传给 SDK */
     signal?: AbortSignal;
     /** 同一业务流程的截止时刻（毫秒时间戳）；多次调用共用 Vercel 函数时长时，本次调用不得超过它 */
@@ -273,7 +273,7 @@ export abstract class BaseAIProvider implements AIService {
             const text = await this.run({
                 task: 'reanswer', system: prompt.system, user: prompt.user,
                 image: imageBase64 ? { base64: imageBase64 } : undefined, onTextDelta,
-                onReasoningStarted: context?.onReasoningStarted,
+                onReasoningDelta: context?.onReasoningDelta,
             });
             logger.debug({ rawResponse: text }, 'AI raw response');
 

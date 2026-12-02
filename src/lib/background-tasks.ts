@@ -58,6 +58,8 @@ export interface BackgroundTask {
     phase?: BackgroundTaskPhase;
     /** 正在生成的解析预览，只在任务进行中保存在内存。 */
     analysisPreview?: string;
+    /** 渠道返回的推理原文，仅在运行中的任务内保留。 */
+    reasoningPreview?: string;
     error: string | null;
     /** 可跳转查看的页面 */
     link: string | null;
@@ -91,6 +93,7 @@ export interface BackgroundTaskHandle {
     setProgress: (done: number, total?: number, failed?: number) => void;
     setPhase: (phase: BackgroundTaskPhase) => void;
     setAnalysisPreview: (preview: string) => void;
+    appendReasoning: (delta: string) => void;
     succeed: () => void;
     fail: (error: unknown) => void;
     /** 预占后未真正开始（额度不足等）时撤下登记，不留任何记录 */
@@ -101,6 +104,7 @@ export interface BackgroundTaskHandle {
 export const FINISHED_TASK_TTL_MS = 30 * 60 * 1000;
 /** 每个用户最多保留的已结束事务数 */
 const MAX_FINISHED_PER_USER = 30;
+const MAX_REASONING_PREVIEW_CHARS = 24_000;
 
 /** 服务重启时仍在进行的事务记录的错误码 */
 export const SERVER_RESTARTED = 'SERVER_RESTARTED';
@@ -151,6 +155,7 @@ function ensureLoaded() {
     for (const task of saved.filter(isStoredTask)) {
         if (tasks.has(task.id)) continue;
         delete task.analysisPreview;
+        delete task.reasoningPreview;
         if (task.status === 'running') {
             task.status = 'failed';
             delete task.phase;
@@ -174,7 +179,7 @@ function saveNow() {
         fs.mkdirSync(path.dirname(file), { recursive: true });
         // 先写临时文件再改名，避免写到一半时进程退出留下损坏的文件
         const temp = `${file}.${process.pid}.tmp`;
-        const saved = JSON.stringify([...tasks.values()], (key, value: unknown) => key === 'analysisPreview' ? undefined : value);
+        const saved = JSON.stringify([...tasks.values()], (key, value: unknown) => key === 'analysisPreview' || key === 'reasoningPreview' ? undefined : value);
         fs.writeFileSync(temp, saved);
         fs.renameSync(temp, file);
     } catch (error) {
@@ -234,6 +239,7 @@ function createTask(input: BackgroundTaskInput, target: string | null): Backgrou
         task.status = status;
         delete task.phase;
         delete task.analysisPreview;
+        delete task.reasoningPreview;
         task.error = error;
         task.finishedAt = new Date().toISOString();
         scheduleSave();
@@ -249,13 +255,24 @@ function createTask(input: BackgroundTaskInput, target: string | null): Backgrou
         setPhase: (phase) => {
             if (cancelled || task.status !== 'running') return;
             task.phase = phase;
-            if (phase === 'queued' || phase === 'model') delete task.analysisPreview;
+            if (phase === 'queued' || phase === 'model') {
+                delete task.analysisPreview;
+                delete task.reasoningPreview;
+            }
             scheduleSave();
         },
         setAnalysisPreview: (preview) => {
             if (cancelled || task.status !== 'running') return;
             task.phase = 'writing';
             task.analysisPreview = preview;
+        },
+        appendReasoning: (delta) => {
+            if (cancelled || task.status !== 'running') return;
+            if ((task.phase === 'model' || task.phase === 'preparing') && delta.trim()) task.phase = 'reasoning';
+            const preview = (task.reasoningPreview ?? '') + delta;
+            task.reasoningPreview = preview.length > MAX_REASONING_PREVIEW_CHARS
+                ? '…\n' + preview.slice(-(MAX_REASONING_PREVIEW_CHARS - 2))
+                : preview;
         },
         succeed: () => {
             if (cancelled) return;
@@ -358,6 +375,7 @@ export function listBackgroundTasks(userId: string): BackgroundTask[] {
         progress: task.progress && { ...task.progress },
         ...(task.phase && { phase: task.phase }),
         ...(task.analysisPreview && { analysisPreview: task.analysisPreview }),
+        ...(task.reasoningPreview && { reasoningPreview: task.reasoningPreview }),
         error: task.error,
         link: task.link,
         target: task.target,

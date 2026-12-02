@@ -184,6 +184,22 @@ describe('后台事务持久化', () => {
         expect(listBackgroundTasks('u1')[0]).not.toHaveProperty('analysisPreview');
     });
 
+    it('推理原文仅供任务所属用户查看，限制内存用量并在任务结束后清除', () => {
+        const task = startBackgroundTask({ userId: 'u1', kind: 'reanswer' });
+        task.setPhase('model');
+        task.appendReasoning('旧内容' + '字'.repeat(24_000) + '最后一段');
+        const snapshot = listBackgroundTasks('u1')[0];
+        expect(snapshot.phase).toBe('reasoning');
+        expect(snapshot.reasoningPreview).toHaveLength(24_000);
+        expect(snapshot.reasoningPreview).toMatch(/^…\n字+最后一段$/);
+        expect(listBackgroundTasks('u2')).toEqual([]);
+        flushBackgroundTasksForTest();
+        expect(JSON.parse(readFileSync(file, 'utf8'))[0]).not.toHaveProperty('reasoningPreview');
+        task.succeed();
+        task.appendReasoning('已结束');
+        expect(listBackgroundTasks('u1')[0]).not.toHaveProperty('reasoningPreview');
+    });
+
     it('清除已结束的事务后写盘，重启后不再出现', () => {
         startBackgroundTask({ userId: 'u1', kind: 'reanswer' }).succeed();
         clearFinishedBackgroundTasks('u1');

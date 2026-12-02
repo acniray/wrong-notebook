@@ -8,7 +8,7 @@ import { clearFinishedBackgroundTasks, listBackgroundTasks } from "@/lib/backgro
  * 当前用户的后台事务：进行中的和最近 30 分钟内结束的
  */
 export const GET = withUser(async (_req: Request, { user }: AuthenticatedContext) => {
-    return NextResponse.json({ tasks: listBackgroundTasks(user.id) });
+    return NextResponse.json({ tasks: listBackgroundTasks(user.id) }, { headers: { 'Cache-Control': 'private, no-store' } });
 });
 
 /**
@@ -17,5 +17,5 @@ export const GET = withUser(async (_req: Request, { user }: AuthenticatedContext
  */
 export const DELETE = withUser(async (_req: Request, { user }: AuthenticatedContext) => {
     clearFinishedBackgroundTasks(user.id);
-    return NextResponse.json({ tasks: listBackgroundTasks(user.id) });
+    return NextResponse.json({ tasks: listBackgroundTasks(user.id) }, { headers: { 'Cache-Control': 'private, no-store' } });
 });

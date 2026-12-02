@@ -2196,6 +2196,7 @@ export const en = {
             button: "Regenerate full solution",
             running: "Generating solution…",
             preview: "Explanation preview",
+            reasoningPreview: "Model reasoning",
             phases: {
                 preparing: "Request received",
                 queued: "Waiting in the queue",

@@ -120,7 +120,7 @@ describe('POST /api/error-items/:id/reanswer', () => {
             undefined,
             {
                 questionType: 'calculation', knowledgePoints: ['加法'], customQuestionTypes: [],
-                onAnalysisPreview: expect.any(Function), onReasoningStarted: expect.any(Function),
+                onAnalysisPreview: expect.any(Function), onReasoningDelta: expect.any(Function),
             },
         );
         expect(mocks.errorItem.update).toHaveBeenCalledWith(expect.objectContaining({ data: { answerText: '$2$', analysis: '1 加 1 等于 2' } }));
@@ -142,7 +142,7 @@ describe('POST /api/error-items/:id/reanswer', () => {
             undefined,
             {
                 questionType: null, knowledgePoints: [], customQuestionTypes: [],
-                onAnalysisPreview: expect.any(Function), onReasoningStarted: expect.any(Function),
+                onAnalysisPreview: expect.any(Function), onReasoningDelta: expect.any(Function),
             },
         );
     });
@@ -154,14 +154,15 @@ describe('POST /api/error-items/:id/reanswer', () => {
         let finishModel!: (value: typeof solution) => void;
         let save!: (value: typeof solution) => void;
         mocks.reanswerQuestion.mockImplementationOnce((...args: Parameters<AIService['reanswerQuestion']>) => {
-            args[6]?.onReasoningStarted?.();
+            args[6]?.onReasoningDelta?.('先判断题型。');
+            args[6]?.onReasoningDelta?.('\n再选择方法。');
             publishPreview = () => args[6]?.onAnalysisPreview?.('先列式。');
             return new Promise((resolve) => { finishModel = resolve; });
         });
         mocks.errorItem.update.mockImplementationOnce(() => new Promise((resolve) => { save = resolve; }));
 
         const first = reanswer();
-        await vi.waitFor(() => expect(listBackgroundTasks('user-1')[0]).toMatchObject({ phase: 'reasoning' }));
+        await vi.waitFor(() => expect(listBackgroundTasks('user-1')[0]).toMatchObject({ phase: 'reasoning', reasoningPreview: '先判断题型。\n再选择方法。' }));
         expect(listBackgroundTasks('user-1')[0]).not.toHaveProperty('analysisPreview');
         publishPreview();
         await vi.waitFor(() => expect(listBackgroundTasks('user-1')[0]).toMatchObject({ phase: 'writing', analysisPreview: '先列式。' }));
@@ -176,6 +177,7 @@ describe('POST /api/error-items/:id/reanswer', () => {
         expect(await (await first).json()).toEqual(solution);
         expect(listBackgroundTasks('user-1')[0]).toMatchObject({ status: 'succeeded' });
         expect(listBackgroundTasks('user-1')[0]).not.toHaveProperty('analysisPreview');
+        expect(listBackgroundTasks('user-1')[0]).not.toHaveProperty('reasoningPreview');
     });
 
     it('题目为空或 AI 没有返回解答时不覆盖', async () => {

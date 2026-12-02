@@ -139,6 +139,14 @@ export function BackgroundTasksButton() {
                                                     </Link>
                                                 )}
                                             </div>
+                                            {task.status === 'running' && task.reasoningPreview?.trim() && (
+                                                <details className="mt-2 rounded-md border border-border bg-muted/35 px-3 py-2">
+                                                    <summary className="cursor-pointer text-xs font-medium">{t.reanswerItem.reasoningPreview}</summary>
+                                                    <section aria-label={t.reanswerItem.reasoningPreview} className="mt-2 flex max-h-60 flex-col-reverse overflow-y-auto text-sm">
+                                                        <div className="shrink-0 whitespace-pre-wrap break-words">{task.reasoningPreview}</div>
+                                                    </section>
+                                                </details>
+                                            )}
                                             {task.status === 'running' && task.analysisPreview && (
                                                 <details className="mt-2 rounded-md border border-border bg-muted/35 px-3 py-2">
                                                     <summary className="cursor-pointer text-xs font-medium">{t.reanswerItem.preview}</summary>

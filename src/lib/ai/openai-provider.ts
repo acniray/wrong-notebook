@@ -176,7 +176,7 @@ export class OpenAIProvider extends BaseAIProvider implements AIService {
             return this.toCompletionResult(text, response, longCatRequestId);
         }
 
-        if ((request.onTextDelta || request.onReasoningStarted) && !this.isLongCat) {
+        if ((request.onTextDelta || request.onReasoningDelta) && !this.isLongCat) {
             try {
                 return await this.completeStreaming(request, [systemMessage, { role: 'user', content: userContent }]);
             } catch (error) {
@@ -227,7 +227,6 @@ export class OpenAIProvider extends BaseAIProvider implements AIService {
             }
 
             let text = '';
-            let reasoningStarted = false;
             let finishReason: ChatCompletionChunk.Choice['finish_reason'] = null;
             let model: string | undefined;
             let usage: CompletionResult['usage'];
@@ -238,10 +237,7 @@ export class OpenAIProvider extends BaseAIProvider implements AIService {
                 finishReason = choice?.finish_reason ?? finishReason;
                 const delta: (ChatCompletionChunk.Choice.Delta & { reasoning_content?: unknown; reasoning?: unknown }) | undefined = choice?.delta;
                 const reasoning = delta?.reasoning_content ?? delta?.reasoning;
-                if (!reasoningStarted && !text && typeof reasoning === 'string' && reasoning.trim()) {
-                    reasoningStarted = true;
-                    request.onReasoningStarted?.();
-                }
+                if (typeof reasoning === 'string' && reasoning) request.onReasoningDelta?.(reasoning);
                 const content = delta?.content;
                 if (typeof content === 'string' && content) {
                     text += content;

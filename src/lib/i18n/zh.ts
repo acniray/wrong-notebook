@@ -2195,6 +2195,7 @@ export const zh = {
             button: "重新生成完整解答",
             running: "生成解答中…",
             preview: "解析预览",
+            reasoningPreview: "模型推理原文",
             phases: {
                 preparing: "请求已接收",
                 queued: "正在排队",

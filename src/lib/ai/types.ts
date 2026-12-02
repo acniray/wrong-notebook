@@ -33,7 +33,7 @@ export interface ReanswerContext {
     /** 用户自定义题型：匹配当前题型时使用其讲解说明 */
     customQuestionTypes?: readonly CustomQuestionTypeInfo[];
     onAnalysisPreview?: (preview: string) => void;
-    onReasoningStarted?: () => void;
+    onReasoningDelta?: (delta: string) => void;
 }
 
 export type { FigureResult } from './schema';
