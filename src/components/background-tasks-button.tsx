@@ -92,7 +92,7 @@ export function BackgroundTasksButton() {
             </Button>
 
             <Dialog open={open} onOpenChange={setOpen}>
-                <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+                <DialogContent className="max-h-[85vh] grid-cols-1 overflow-y-auto sm:max-w-lg">
                     <DialogHeader>
                         <DialogTitle>{t.backgroundTasks.title}</DialogTitle>
                         <DialogDescription>{t.backgroundTasks.description}</DialogDescription>
@@ -143,7 +143,7 @@ export function BackgroundTasksButton() {
                                                 <details open className="mt-2 rounded-md border border-border bg-muted/35 px-3 py-2">
                                                     <summary className="cursor-pointer text-xs font-medium">{t.reanswerItem.reasoningPreview}</summary>
                                                     <section aria-label={t.reanswerItem.reasoningPreview} className="mt-2 flex max-h-60 flex-col-reverse overflow-y-auto text-sm">
-                                                        <div className="shrink-0 whitespace-pre-wrap break-words">{task.reasoningPreview}</div>
+                                                        <div className="shrink-0 whitespace-pre-wrap wrap-anywhere">{task.reasoningPreview}</div>
                                                     </section>
                                                 </details>
                                             )}
