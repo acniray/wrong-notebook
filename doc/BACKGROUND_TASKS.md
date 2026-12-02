@@ -85,7 +85,7 @@ const { running, refresh } = useRunningTask(target);
 - `useRunningTask(target)` 与页面右下角的「后台任务」按钮共用同一份
   `backgroundTaskStore` 轮询结果（有 running 任务时 3 秒轮询、无任务时 15 秒、
   页面不可见时暂停），不会为每个按钮单独发起请求。
-- 详情页重新解答在同一轮询结果中读取任务的 `phase`，包括排队、等待模型、生成解析和保存。页面展示进度时每秒刷新一次。解析预览只保存在进行中的任务内存里，结果写库后任务才结束。
+- 「后台任务」面板读取重新解答的 `phase`，显示排队、等待模型、生成解析和保存。面板打开时每秒刷新一次。可在任务中展开解析预览，预览暂存在运行中的任务内存里。结果写库后任务结束。
 - 收到 `TASK_ALREADY_RUNNING`（409）时：调用 `backgroundTaskStore.refresh()`
   立刻取回 running 任务，提示「该操作正在进行中，请等待完成」，按钮自动进入等待状态。
 - 任务结束时 `running` 从任务对象变为 `null`，调用方据此恢复按钮可用并刷新数据。

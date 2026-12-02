@@ -67,7 +67,7 @@ describe('backgroundTaskStore', () => {
         expect(fetchMock).toHaveBeenCalledTimes(4);
     });
 
-    it('详情页跟踪进度时通过同一接口每秒刷新，离开后恢复默认间隔', async () => {
+    it('打开后台任务时通过同一接口每秒刷新，关闭后恢复默认间隔', async () => {
         const store = await importStore();
         fetchMock.mockImplementation(async () => tasksResponse([]));
         const stop = store.watchProgress();

@@ -5,7 +5,6 @@ import { Loader2, WandSparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { ApiError, apiClient } from "@/lib/api-client";
-import { getApiErrorMessage } from "@/lib/error-message";
 import { useRunningTask } from "@/lib/hooks/use-running-task";
 import { frontendLogger } from "@/lib/frontend-logger";
 import { toast, confirmDialog } from "@/lib/feedback";
@@ -13,24 +12,16 @@ import { toast, confirmDialog } from "@/lib/feedback";
 /** 完整解答较长，等待上限与生成动画讲解一致 */
 const REANSWER_TIMEOUT_MS = 10 * 60 * 1000;
 
-export interface ReanswerAttempt {
-    errorItemId: string;
-    startedAt: number;
-    finishedAt?: number;
-    status: 'submitting' | 'succeeded' | 'failed';
-}
-
 interface RegenerateAnswerButtonProps {
     errorItemId: string;
     /** 生成并保存后回调新的答案和解析（服务端已写库，上层据此刻重新加载数据） */
     onDone: (updated: { answerText: string | null; analysis: string | null }) => void;
     /** 任务结束后重新加载页面数据（刷新页面后等待场景，服务端已保存结果） */
     onReload?: () => void;
-    onAttemptChange?: (attempt: ReanswerAttempt | null) => void;
 }
 
 /** 用 AI 重新生成完整的答案和解析（覆盖前二次确认） */
-export function RegenerateAnswerButton({ errorItemId, onDone, onReload, onAttemptChange }: RegenerateAnswerButtonProps) {
+export function RegenerateAnswerButton({ errorItemId, onDone, onReload }: RegenerateAnswerButtonProps) {
     const { t, language } = useLanguage();
     const [running, setRunning] = useState(false);
     // 按目标防重复：刷新页面后若任务仍在进行，按钮显示进行中并禁用
@@ -43,33 +34,30 @@ export function RegenerateAnswerButton({ errorItemId, onDone, onReload, onAttemp
 
     const handleClick = async () => {
         if (!(await confirmDialog(t.reanswerItem.confirm))) return;
-        const attempt = { errorItemId, startedAt: Date.now() };
         setRunning(true);
         initiatedHere.current = true;
-        onAttemptChange?.({ ...attempt, status: 'submitting' });
         try {
-            const updated = await apiClient.post<{ answerText: string | null; analysis: string | null }>(
+            const request = apiClient.post<{ answerText: string | null; analysis: string | null }>(
                 `/api/error-items/${errorItemId}/reanswer`, { language }, { timeout: REANSWER_TIMEOUT_MS, recoverable: true }
             );
-            onDone(updated);
-            onAttemptChange?.({ ...attempt, status: 'succeeded', finishedAt: Date.now() });
+            void refresh();
+            onDone(await request);
         } catch (error) {
             if (error instanceof ApiError && error.status === 409 && (error.data as { code?: string })?.code === "TASK_ALREADY_RUNNING") {
                 // 已有同 target 任务在运行：提示并进入等待（refresh 已把任务取到 store）
                 toast.info(t.errors.TASK_ALREADY_RUNNING);
                 // 等待的是其他页面发起的任务：结束时需要重新加载数据
                 initiatedHere.current = false;
-                onAttemptChange?.(null);
                 await refresh();
             } else {
-                onAttemptChange?.({ ...attempt, status: 'failed', finishedAt: Date.now() });
-                const code = getApiErrorMessage(error) || "";
+                const code = (error as { data?: { message?: string } })?.data?.message || "";
                 const mapped = (t.errors as Record<string, unknown>)[code];
                 frontendLogger.error('[RegenerateAnswer]', 'Failed to regenerate answer', { code });
                 toast.error(code === "NO_QUESTION_TEXT" ? t.reanswerItem.noQuestionText : typeof mapped === "string" ? mapped : t.reanswerItem.failed);
             }
         } finally {
             setRunning(false);
+            void refresh();
         }
     };
 

@@ -22,7 +22,7 @@ interface BackgroundTaskStore {
     getSnapshot: () => BackgroundTask[];
     /** 手动触发一次刷新（例如收到 TASK_ALREADY_RUNNING 后立刻取回 running 任务） */
     refresh: () => Promise<void>;
-    /** 详情页展示正在运行的任务时临时提高共享轮询频率。 */
+    /** 后台任务面板打开时临时提高共享轮询频率。 */
     watchProgress: () => () => void;
     /** 订阅任务列表变化；返回取消订阅函数 */
     subscribe: (listener: Listener) => () => void;

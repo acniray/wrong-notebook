@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -13,6 +14,8 @@ import { apiClient } from "@/lib/api-client";
 import { backgroundTaskStore } from "@/lib/background-task-store";
 import { formatDateTime } from "@/lib/date-time";
 import type { BackgroundTask } from "@/lib/background-tasks";
+
+const MarkdownRenderer = dynamic(() => import('@/components/markdown-renderer').then(module => module.MarkdownRenderer));
 
 // 登录、注册和打印页面不显示
 const HIDDEN_PATHS = [/^\/login/, /^\/register/, /^\/print-preview/, /^\/exams\/[^/]+\/print/];
@@ -45,6 +48,11 @@ export function BackgroundTasksButton() {
             setNow(Date.now());
         });
     }, [hidden]);
+
+    useEffect(() => {
+        if (hidden || !open) return;
+        return backgroundTaskStore.watchProgress();
+    }, [hidden, open]);
 
     if (hidden) return null;
 
@@ -103,7 +111,9 @@ export function BackgroundTasksButton() {
                                         <div className="min-w-0 flex-1 space-y-1">
                                             <div className="font-medium">
                                                 {t.backgroundTasks.kinds[task.kind]}
-                                                <span className="font-normal text-muted-foreground"> · {t.backgroundTasks.status[task.status]}</span>
+                                                <span role="status" className="font-normal text-muted-foreground">
+                                                    {' · '}{task.status === 'running' && task.phase ? t.reanswerItem.phases[task.phase] : t.backgroundTasks.status[task.status]}
+                                                </span>
                                             </div>
                                             {task.subject && <div className="break-words text-muted-foreground">{task.subject}</div>}
                                             {task.progress && task.progress.total > 0 && (
@@ -129,6 +139,14 @@ export function BackgroundTasksButton() {
                                                     </Link>
                                                 )}
                                             </div>
+                                            {task.status === 'running' && task.analysisPreview && (
+                                                <details className="mt-2 rounded-md border border-border bg-muted/35 px-3 py-2">
+                                                    <summary className="cursor-pointer text-xs font-medium">{t.reanswerItem.preview}</summary>
+                                                    <section aria-label={t.reanswerItem.preview} className="mt-2 max-h-60 overflow-y-auto text-sm">
+                                                        <MarkdownRenderer content={task.analysisPreview} />
+                                                    </section>
+                                                </details>
+                                            )}
                                         </div>
                                     </div>
                                 </li>

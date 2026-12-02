@@ -9,7 +9,6 @@ import { GeogebraSection } from "@/components/error-detail/geogebra-section";
 import { ImageViewer } from "@/components/error-detail/image-viewer";
 import { MarkdownFieldCard } from "@/components/error-detail/markdown-field-card";
 import { NotesCard } from "@/components/error-detail/notes-card";
-import { ReanswerProgress } from "@/components/error-detail/reanswer-progress";
 import { QuestionCard } from "@/components/error-detail/question-card";
 import { ToggleImage } from "@/components/error-detail/toggle-image";
 import { WrongAnswerCard } from "@/components/error-detail/wrong-answer-card";
@@ -19,7 +18,6 @@ import { MasteryPanel } from "@/components/mastery-panel";
 import { MasteryStatusBadge } from "@/components/mastery-status-badge";
 import { QuestionFigure } from "@/components/question-figure";
 import { RegenerateAnswerButton } from "@/components/regenerate-answer-button";
-import type { ReanswerAttempt } from "@/components/regenerate-answer-button";
 import { ShortIdBadge } from "@/components/short-id-badge";
 import { SvgAnimationExplainer } from "@/components/svg-animation-explainer";
 import { Button } from "@/components/ui/button";
@@ -46,7 +44,6 @@ export default function ErrorDetailPage() {
     // 放大查看的图片地址，为空时不显示查看器
     const [viewerImageUrl, setViewerImageUrl] = useState<string | null>(null);
     const [showReferenceImage, setShowReferenceImage] = useState(false);
-    const [reanswerAttempt, setReanswerAttempt] = useState<ReanswerAttempt | null>(null);
     const [educationStage, setEducationStage] = useState<string | undefined>(undefined);
     // GeoGebra 动态演示默认关闭，用户在设置中开启后才显示
     const [geogebraEnabled, setGeogebraEnabled] = useState(false);
@@ -187,6 +184,7 @@ export default function ErrorDetailPage() {
                             cardClassName="border-primary/20"
                             titleClassName="text-primary"
                             contentClassName="font-semibold"
+                            headerActions={<RegenerateAnswerButton errorItemId={item.id} onDone={(updated) => updateItem({ answerText: updated.answerText ?? "", analysis: updated.analysis ?? "" })} onReload={reload} />}
                         >
                             {item.referenceImageUrl && (
                                 <div className="pt-3">
@@ -205,17 +203,7 @@ export default function ErrorDetailPage() {
                             logLabel="analysis"
                             rows={12}
                             placeholder="Enter analysis..."
-                            beforeContent={<ReanswerProgress errorItemId={item.id} attempt={reanswerAttempt} />}
-                            headerActions={<>
-                                <RegenerateAnswerButton
-                                    key={item.id}
-                                    errorItemId={item.id}
-                                    onAttemptChange={setReanswerAttempt}
-                                    onDone={(updated) => updateItem({ answerText: updated.answerText ?? "", analysis: updated.analysis ?? "" })}
-                                    onReload={reload}
-                                />
-                                <GenerateAnalysisFigureButton errorItemId={item.id} onDone={(analysisFigureSvg) => updateItem({ analysisFigureSvg })} onReload={reload} />
-                            </>}
+                            headerActions={<GenerateAnalysisFigureButton errorItemId={item.id} onDone={(analysisFigureSvg) => updateItem({ analysisFigureSvg })} onReload={reload} />}
                         >
                             {item.analysisFigureSvg && (
                                 <div className="pt-3">

@@ -18,34 +18,43 @@ function card(page: Page, title: string | RegExp) {
     return page.locator('[data-slot="card"]').filter({ has: page.locator('[data-slot="card-title"]', { hasText: title }) });
 }
 
-test('重新解答可逐段查看解析，刷新后接回同一个任务', async ({ page, scenario }) => {
+test('在后台任务逐段查看解析，刷新后接回同一个重新解答任务', async ({ page, scenario }) => {
     const item = await scenario.item();
     await scenario.login(page);
     await scenario.control({ hold: true, holdPreview: true });
     await page.goto(`/error-items/${item.id}`);
     const explanation = card(page, /^解析$/);
-    const regenerate = explanation.getByRole('button', { name: '重新生成完整解答' });
-    await regenerate.click();
+    const answer = card(page, '参考答案');
+    const tasksButton = page.getByRole('button', { name: '后台任务', exact: true });
+    const panel = page.getByRole('dialog', { name: '后台任务' });
+    await answer.getByRole('button', { name: '重新生成完整解答' }).click();
     await page.getByRole('dialog').getByRole('button', { name: '确认', exact: true }).click();
-    await expect(explanation.getByRole('status')).toHaveText('等待模型返回');
-    await expect(explanation.getByText(/用时 0:\d\d/)).toBeVisible();
-    await expect(card(page, '参考答案')).toContainText('35 平方厘米');
+    await tasksButton.click();
+    await expect(panel.getByRole('status')).toContainText('等待模型返回');
+    await expect(panel.getByText(/用时 0:\d\d/)).toBeVisible();
 
     await scenario.control({ hold: false });
-    const preview = explanation.getByRole('region', { name: '解析预览' });
-    await expect(explanation.getByRole('status')).toHaveText('正在生成解析');
+    const preview = panel.getByRole('region', { name: '解析预览' });
+    await expect(panel.getByRole('status')).toContainText('正在生成解析');
+    await expect(preview).toBeHidden();
+    await panel.getByText('解析预览', { exact: true }).click();
+    await expect(preview).toBeVisible();
     await expect(preview).toContainText('按题意逐步计算。');
     await expect(preview).not.toContainText('把长度和宽度相乘');
-    await expect(card(page, '参考答案')).toContainText('35 平方厘米');
+    await expect(explanation).not.toContainText('解析预览');
+    await expect(answer).toContainText('35 平方厘米');
 
     await page.reload();
+    await expect(answer.getByRole('button', { name: '生成解答中…' })).toBeDisabled();
+    await tasksButton.click();
+    await panel.getByText('解析预览', { exact: true }).click();
     await expect(preview).toContainText('按题意逐步计算。');
-    await expect(explanation.getByRole('button', { name: '生成解答中…' })).toBeDisabled();
     await scenario.control({ holdPreview: false });
-    await expect(explanation.getByRole('status')).toHaveText('解答已更新');
+    await expect(panel.getByRole('status')).toContainText('已完成');
     await expect(preview).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await expect(explanation).toContainText('把长度和宽度相乘');
-    await expect(card(page, '参考答案')).toContainText('E2E 答案');
+    await expect(answer).toContainText('E2E 答案');
     expect((await scenario.model()).calls.filter((call) => call.operation === 'reanswer')).toHaveLength(1);
 });
 
