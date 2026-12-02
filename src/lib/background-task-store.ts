@@ -11,6 +11,7 @@
 import { apiClient } from "@/lib/api-client";
 import type { BackgroundTask } from "@/lib/background-tasks";
 
+const PREVIEW_POLL_MS = 1000;
 const RUNNING_POLL_MS = 3000;
 const IDLE_POLL_MS = 15000;
 
@@ -21,6 +22,8 @@ interface BackgroundTaskStore {
     getSnapshot: () => BackgroundTask[];
     /** 手动触发一次刷新（例如收到 TASK_ALREADY_RUNNING 后立刻取回 running 任务） */
     refresh: () => Promise<void>;
+    /** 详情页展示正在运行的任务时临时提高共享轮询频率。 */
+    watchProgress: () => () => void;
     /** 订阅任务列表变化；返回取消订阅函数 */
     subscribe: (listener: Listener) => () => void;
 }
@@ -31,6 +34,7 @@ function createBackgroundTaskStore(): BackgroundTaskStore {
     let started = false;
     let inFlight: Promise<void> | null = null;
     let timer: ReturnType<typeof setInterval> | null = null;
+    let progressWatchers = 0;
 
     const notify = () => {
         for (const listener of listeners) listener(tasks);
@@ -57,7 +61,8 @@ function createBackgroundTaskStore(): BackgroundTaskStore {
     const reschedule = () => {
         if (timer) clearInterval(timer);
         const hasRunning = tasks.some((task) => task.status === "running");
-        timer = setInterval(() => void poll(), hasRunning ? RUNNING_POLL_MS : IDLE_POLL_MS);
+        const interval = progressWatchers > 0 ? PREVIEW_POLL_MS : hasRunning ? RUNNING_POLL_MS : IDLE_POLL_MS;
+        timer = setInterval(() => void poll(), interval);
     };
 
     const startPolling = () => {
@@ -81,6 +86,16 @@ function createBackgroundTaskStore(): BackgroundTaskStore {
             startPolling();
             await poll(false);
             reschedule();
+        },
+        watchProgress: () => {
+            progressWatchers++;
+            startPolling();
+            void poll();
+            reschedule();
+            return () => {
+                progressWatchers--;
+                reschedule();
+            };
         },
         subscribe: (listener) => {
             listeners.add(listener);

@@ -74,6 +74,45 @@ describe('OpenAI Provider 响应解析', () => {
         });
     });
 
+    it('重新解答只转发流式正文，保存回复全文和用量', async () => {
+        const previews = vi.fn();
+        const observer = vi.fn();
+        provider.observeCompletions(observer);
+        async function* chunks() {
+            yield { choices: [{ delta: { reasoning_content: '<analysis>草稿</analysis>' } }] };
+            yield { choices: [{ delta: { content: '<answer_text>2</answer_text><analysis>先列式。\n\n' } }] };
+            yield { model: 'gpt-4o', choices: [{ delta: { content: '然后计算。</analysis>' }, finish_reason: 'stop' }] };
+            yield { choices: [], usage: { prompt_tokens: 12, completion_tokens: 34 } };
+        }
+        mockCompletionCreate.mockResolvedValueOnce(chunks());
+        const result = await provider.reanswerQuestion('求 1+1', 'zh', null, undefined, null, undefined, { onAnalysisPreview: previews });
+
+        expect(mockCompletionCreate).toHaveBeenCalledWith(expect.objectContaining({ stream: true }), expect.any(Object));
+        expect(previews.mock.calls).toEqual([['先列式。'], ['先列式。\n\n然后计算。']]);
+        expect(result).toMatchObject({ answerText: '2', analysis: '先列式。\n\n然后计算。' });
+        expect(observer).toHaveBeenCalledWith(expect.objectContaining({ status: 'succeeded', usage: { inputTokens: 12, outputTokens: 34 } }));
+    });
+
+    it('渠道明确拒绝流式参数时使用完整回复', async () => {
+        mockCompletionCreate.mockRejectedValueOnce(Object.assign(new Error('Streaming is not supported'), { status: 400 }));
+        mockCompletionCreate.mockResolvedValueOnce({ choices: [{ finish_reason: 'stop', message: { content: '<answer_text>2</answer_text><analysis>计算过程</analysis>' } }] });
+        const previews = vi.fn();
+        const result = await provider.reanswerQuestion('求 1+1', 'zh', null, undefined, null, undefined, { onAnalysisPreview: previews });
+        expect(mockCompletionCreate.mock.calls[0][0].stream).toBe(true);
+        expect(mockCompletionCreate.mock.calls[1][0].stream).toBeUndefined();
+        expect(previews).not.toHaveBeenCalled();
+        expect(result).toMatchObject({ answerText: '2', analysis: '计算过程' });
+    });
+
+    it('流式连接提前结束时抛出错误，避免保存中间预览', async () => {
+        async function* interrupted() {
+            yield { choices: [{ delta: { content: '<answer_text>2</answer_text><analysis>只完成了第一段。\n\n' } }] };
+        }
+        mockCompletionCreate.mockResolvedValueOnce(interrupted());
+        await expect(provider.reanswerQuestion('求 1+1', 'zh', null, undefined, null, undefined, { onAnalysisPreview: vi.fn() })).rejects.toThrow('AI_RESPONSE_ERROR');
+        expect(mockCompletionCreate).toHaveBeenCalledTimes(1);
+    });
+
     describe('parseQuestionResponse', () => {
         it('举一反三清理题号和分值，拒绝返回选择题', async () => {
             const response = (question: string) => ({ choices: [{ finish_reason: 'stop', message: { content: `<question_text>${question}</question_text><answer_text>4</answer_text><analysis>计算</analysis><subject>数学</subject>` } }] });

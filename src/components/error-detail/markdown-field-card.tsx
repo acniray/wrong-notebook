@@ -24,12 +24,14 @@ interface MarkdownFieldCardProps {
     contentClassName?: string;
     /** 非编辑状态下标题右侧、编辑按钮之前的按钮 */
     headerActions?: ReactNode;
+    /** 查看状态下显示在正文上方。 */
+    beforeContent?: ReactNode;
     /** 显示在内容下方（编辑与查看状态都显示） */
     children?: ReactNode;
 }
 
 /** 可编辑的 Markdown 字段卡片：答案、解析、错因分析等 */
-export function MarkdownFieldCard({ title, value, onSave, logLabel, rows, placeholder, editorLabel, emptyText, cardClassName, titleClassName, contentClassName, headerActions, children }: MarkdownFieldCardProps) {
+export function MarkdownFieldCard({ title, value, onSave, logLabel, rows, placeholder, editorLabel, emptyText, cardClassName, titleClassName, contentClassName, headerActions, beforeContent, children }: MarkdownFieldCardProps) {
     const { t } = useLanguage();
     const field = useEditableField({ read: () => value || "", save: onSave, logLabel });
     const editor = <MarkdownEditor value={field.value} onChange={field.setValue} placeholder={placeholder} rows={rows} className="w-full font-mono text-sm" />;
@@ -43,6 +45,7 @@ export function MarkdownFieldCard({ title, value, onSave, logLabel, rows, placeh
                 />
             </CardHeader>
             <CardContent className="space-y-4">
+                {!field.editing && beforeContent}
                 {field.editing ? (
                     <div className="space-y-3">
                         {editorLabel ? <div className="space-y-2"><label className="text-sm text-muted-foreground">{editorLabel}</label>{editor}</div> : editor}

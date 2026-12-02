@@ -17,6 +17,8 @@ interface ModelQueue {
 
 const queues = new Map<string, ModelQueue>();
 
+export type ModelQueueObserver = (phase: 'queued' | 'model') => void;
+
 function getLimit(): number {
     try {
         return parseConcurrencyLimit(getAppConfig().aiConcurrencyLimit);
@@ -37,7 +39,7 @@ function dispatch(key: string, queue: ModelQueue): void {
 }
 
 /** 取得一个调用名额，超出上限时排队等待 */
-function acquire(key: string): Promise<void> {
+function acquire(key: string, observe?: ModelQueueObserver): Promise<void> {
     let queue = queues.get(key);
     if (!queue) {
         queue = { active: 0, waiting: [] };
@@ -48,6 +50,7 @@ function acquire(key: string): Promise<void> {
         return Promise.resolve();
     }
     logger.info({ model: key, active: queue.active, waiting: queue.waiting.length + 1 }, 'AI call queued by concurrency limit');
+    observe?.('queued');
     const current = queue;
     return new Promise<void>((resolve) => current.waiting.push(resolve));
 }
@@ -60,9 +63,10 @@ function release(key: string): void {
 }
 
 /** 在模型的并发上限内执行一次 AI 调用 */
-export async function runWithModelConcurrency<T>(key: string, task: () => Promise<T>): Promise<T> {
-    await acquire(key);
+export async function runWithModelConcurrency<T>(key: string, task: () => Promise<T>, observe?: ModelQueueObserver): Promise<T> {
+    await acquire(key, observe);
     try {
+        observe?.('model');
         return await task();
     } finally {
         release(key);
@@ -79,12 +83,12 @@ export function getModelConcurrencyState(key: string): { active: number; waiting
  * 包装 AI 服务：每个方法调用都受同一模型的并发上限约束。
  * 方法内部通过 this 调用的其他方法不再重复排队，避免互相等待。
  */
-export function limitModelConcurrency<T extends object>(service: T, key: string): T {
+export function limitModelConcurrency<T extends object>(service: T, key: string, observe?: ModelQueueObserver): T {
     return new Proxy(service, {
         get(target, prop, receiver) {
             const value = Reflect.get(target, prop, receiver);
             if (typeof value !== 'function' || prop === 'constructor') return value;
-            return (...args: unknown[]) => runWithModelConcurrency(key, () => Promise.resolve(value.apply(target, args)));
+            return (...args: unknown[]) => runWithModelConcurrency(key, () => Promise.resolve(value.apply(target, args)), observe);
         },
     });
 }

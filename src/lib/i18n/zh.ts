@@ -2194,6 +2194,17 @@ export const zh = {
         reanswerItem: {
             button: "重新生成完整解答",
             running: "生成解答中…",
+            preview: "解析预览",
+            phases: {
+                submitting: "正在提交请求",
+                preparing: "请求已接收",
+                queued: "正在排队",
+                model: "等待模型返回",
+                writing: "正在生成解析",
+                saving: "正在保存解答",
+                succeeded: "解答已更新",
+                failed: "解答生成失败",
+            },
             confirm: "将由 AI 重新生成完整的答案和解析，并覆盖当前内容；知识点、错误解答和错因分析保持不变。确定继续吗？",
             failed: "重新生成解答失败，请稍后重试",
             noQuestionText: "题目文字为空，无法生成解答",

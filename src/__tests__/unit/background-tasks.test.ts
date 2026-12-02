@@ -173,6 +173,17 @@ describe('后台事务持久化', () => {
         expect(listBackgroundTasks('u2')).toEqual([]);
     });
 
+    it('运行中的解析预览仅供所属用户查询，后台记录写盘时不包含预览', () => {
+        const task = startBackgroundTask({ userId: 'u1', kind: 'reanswer' });
+        task.setAnalysisPreview('正在写的段落');
+        expect(listBackgroundTasks('u1')[0]).toMatchObject({ phase: 'writing', analysisPreview: '正在写的段落' });
+        expect(listBackgroundTasks('u2')).toEqual([]);
+        flushBackgroundTasksForTest();
+        expect(JSON.parse(readFileSync(file, 'utf8'))[0]).not.toHaveProperty('analysisPreview');
+        task.fail(new Error('中断'));
+        expect(listBackgroundTasks('u1')[0]).not.toHaveProperty('analysisPreview');
+    });
+
     it('清除已结束的事务后写盘，重启后不再出现', () => {
         startBackgroundTask({ userId: 'u1', kind: 'reanswer' }).succeed();
         clearFinishedBackgroundTasks('u1');

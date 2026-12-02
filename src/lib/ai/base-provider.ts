@@ -30,6 +30,7 @@ import { parseTextFix } from './text-fix';
 import type { CompletionObserver, CompletionResult } from './completion';
 import { completionErrorCode } from './completion';
 import { resolveTeachingRule } from './teaching-rules/router';
+import { createAnalysisPreview } from './analysis-preview';
 
 const logger = createLogger('ai:base');
 
@@ -79,6 +80,8 @@ export interface CompletionRequest {
     images?: CompletionImage[];
     /** 附加在图片后的额外文字（如配图重绘时的提示） */
     extraUserText?: string;
+    /** 渠道支持时接收正式正文增量。 */
+    onTextDelta?: (delta: string) => void;
     /** 总时限到期时中止请求；由 run 设置，各提供商透传给 SDK */
     signal?: AbortSignal;
     /** 同一业务流程的截止时刻（毫秒时间戳）；多次调用共用 Vercel 函数时长时，本次调用不得超过它 */
@@ -265,7 +268,11 @@ export abstract class BaseAIProvider implements AIService {
         }, 'Reanswer Question Request');
 
         try {
-            const text = await this.run({ task: 'reanswer', system: prompt.system, user: prompt.user, image: imageBase64 ? { base64: imageBase64 } : undefined });
+            const onTextDelta = context?.onAnalysisPreview ? createAnalysisPreview(context.onAnalysisPreview) : undefined;
+            const text = await this.run({
+                task: 'reanswer', system: prompt.system, user: prompt.user,
+                image: imageBase64 ? { base64: imageBase64 } : undefined, onTextDelta,
+            });
             logger.debug({ rawResponse: text }, 'AI raw response');
 
             const wrongAnswerText = extractTag(text, "wrong_answer_text") || "";

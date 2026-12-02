@@ -65,8 +65,9 @@ export const MasteryEvaluationSchema = z.object({
 /**
  * 过滤推理模型在回复文本中输出的 <think> / <thinking> 思考过程块
  */
-export function stripThinkingTags(text: string): string {
-    return text.replace(/<(think|thinking)\b[^>]*>[\s\S]*?<\/\1>/gi, '').trim();
+export function stripThinkingTags(text: string, trim = true): string {
+    const visible = text.replace(/<(think|thinking)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
+    return trim ? visible.trim() : visible;
 }
 
 /**

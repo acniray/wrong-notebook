@@ -26,12 +26,13 @@ export interface ReanswerQuestionResult {
     questionType?: string | null; // AI 判断的题型（内置 key 或 custom_N），未输出或无法识别时为空
 }
 
-/** 重新解题时用于选择题型专属讲解规则的受控上下文。 */
+/** 重新解题时使用的讲解规则上下文及可选的解析预览。 */
 export interface ReanswerContext {
     questionType?: string | null;
     knowledgePoints?: readonly string[];
     /** 用户自定义题型：匹配当前题型时使用其讲解说明 */
     customQuestionTypes?: readonly CustomQuestionTypeInfo[];
+    onAnalysisPreview?: (preview: string) => void;
 }
 
 export type { FigureResult } from './schema';

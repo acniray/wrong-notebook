@@ -7,6 +7,7 @@ import type { BackgroundTask } from "@/lib/background-tasks";
 export interface UseRunningTaskResult {
     /** 当前用户在指定 target 上正在运行的任务；没有则为 null */
     running: BackgroundTask | null;
+    lastFinished: BackgroundTask | null;
     /** 手动刷新一次任务列表（收到 TASK_ALREADY_RUNNING 后调用进入等待） */
     refresh: () => Promise<void>;
 }
@@ -25,5 +26,6 @@ export function useRunningTask(target: string | null): UseRunningTaskResult {
     }, [target]);
 
     const running = target ? (tasks.find((task) => task.status === "running" && task.target === target) ?? null) : null;
-    return { running, refresh: () => backgroundTaskStore.refresh() };
+    const lastFinished = target ? (tasks.find((task) => task.status !== "running" && task.target === target) ?? null) : null;
+    return { running, lastFinished, refresh: () => backgroundTaskStore.refresh() };
 }

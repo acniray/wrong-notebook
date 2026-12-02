@@ -119,7 +119,7 @@ export class Scenario {
 
     async dispose() {
         try {
-            await this.control({ hold: false });
+            await this.control({ hold: false, holdPreview: false });
             // 等到真实后台评估结束，再切换全局模型配置。
             await expect.poll(async () => {
                 const records = await this.db.practiceRecord.findMany({ where: { errorItemId: { not: null } }, select: { errorItemId: true } });
@@ -152,7 +152,7 @@ export const test = base.extend<{ scenario: Scenario }>({
         await scenario.guardPage(page);
         try { await provide(scenario); }
         finally {
-            await scenario.control({ hold: false });
+            await scenario.control({ hold: false, holdPreview: false });
             try {
                 if (testInfo.status !== testInfo.expectedStatus && !page.isClosed()) {
                     await testInfo.attach('failure-page', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
