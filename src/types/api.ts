@@ -1,7 +1,7 @@
 import { ParsedQuestion } from "@/lib/ai/types";
 import type { QuestionNumbering } from "@/lib/seq-no/seq-no-format";
 import type { AiProviderId } from "@/lib/config/types";
-import type { ThinkingLevel } from "@/lib/ai/thinking-level";
+import type { ThinkingLevelSetting } from "@/lib/ai/thinking-level";
 import type { VendorConfig, VendorProviderId } from "@/lib/ai/vendor-presets";
 import type { MiniMaxCodeConfig } from "@/lib/minimax-code/constants";
 import type { MasteryStatus } from "@/lib/mastery-status";
@@ -44,6 +44,8 @@ export interface AIModel {
     owned_by?: string;
     /** 模型列表反馈的思考能力；缺省时按模型名推断 */
     thinking?: boolean;
+    /** 模型列表明确返回的可选档位。 */
+    thinkingLevels?: import('@/lib/ai/thinking-level').ThinkingLevel[];
 }
 
 export interface ModelsResponse {
@@ -185,7 +187,7 @@ export interface OpenAIInstance {
     apiKey: string;
     baseUrl: string;
     model: string;
-    thinkingLevel?: ThinkingLevel;
+    thinkingLevel?: ThinkingLevelSetting;
 }
 
 // MiniMax、GLM 等国产大模型官方渠道，每个渠道一组 { apiKey, baseUrl, model }
@@ -213,7 +215,7 @@ export interface AppConfig extends VendorConfigs {
         apiKey?: string;
         baseUrl?: string;
         model?: string;
-        thinkingLevel?: ThinkingLevel;
+        thinkingLevel?: ThinkingLevelSetting;
     };
     azure?: {
         apiKey?: string;
@@ -221,13 +223,13 @@ export interface AppConfig extends VendorConfigs {
         deploymentName?: string; // 部署名称
         apiVersion?: string;     // API 版本 (如 2024-02-15-preview)
         model?: string;          // 显示用模型名 (如 gpt-4o)
-        thinkingLevel?: ThinkingLevel;
+        thinkingLevel?: ThinkingLevelSetting;
     };
     anthropic?: {
         apiKey?: string;
         baseUrl?: string;        // 不含 /v1，如 https://api.anthropic.com
         model?: string;
-        thinkingLevel?: ThinkingLevel;
+        thinkingLevel?: ThinkingLevelSetting;
     };
     minimaxCode?: MiniMaxCodeConfig;
     minimaxCodeGlobal?: MiniMaxCodeConfig;

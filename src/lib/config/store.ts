@@ -3,6 +3,8 @@ import "server-only";
 import fs from 'fs';
 import path from 'path';
 import { createLogger } from '../logger';
+import { normalizeThinkingLevel } from '../ai/thinking-level';
+import { VENDOR_PROVIDER_IDS } from '../ai/vendor-presets';
 import { DEFAULT_QUESTION_NUMBERING, isQuestionNumbering } from "../seq-no/seq-no-format";
 import type { QuestionNumbering } from "../seq-no/seq-no-format";
 import { DEFAULT_TIME_ZONE, isValidTimeZone } from '../date-time';
@@ -48,6 +50,15 @@ function writeConfigFile(config: unknown): void {
     fs.renameSync(tmp, file);
 }
 
+/** 兼容早期版本保存的 reasoningEffort，显式设置 thinkingLevel 后以它为准。 */
+function migrateStoredThinkingLevel(config?: { thinkingLevel?: unknown; reasoningEffort?: unknown }): void {
+    if (!config || typeof config !== 'object' || !('reasoningEffort' in config)) return;
+    if (config.thinkingLevel === undefined) {
+        config.thinkingLevel = normalizeThinkingLevel(config.reasoningEffort);
+    }
+    delete config.reasoningEffort;
+}
+
 export function getAppConfig(): AppConfig {
     let fileContent: string | null;
     try {
@@ -72,6 +83,13 @@ export function getAppConfig(): AppConfig {
                 };
                 writeConfigFile(migratedConfig);
                 logger.info('Legacy OpenAI config migrated successfully');
+            }
+
+            for (const channel of ['gemini', 'azure', 'anthropic', 'minimaxCode', 'minimaxCodeGlobal', ...VENDOR_PROVIDER_IDS]) {
+                migrateStoredThinkingLevel(userConfig[channel]);
+            }
+            if (Array.isArray(openaiConfig?.instances)) {
+                for (const instance of openaiConfig.instances) migrateStoredThinkingLevel(instance);
             }
 
             // Merge with default to ensure all fields exist

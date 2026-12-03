@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useLanguage } from "@/contexts/LanguageContext";
 import { getProviderDocs } from "@/lib/ai/provider-docs";
 import { confirmDialog } from "@/lib/feedback";
-import type { ThinkingLevel } from "@/lib/ai/thinking-level";
+import type { ThinkingLevelSetting } from "@/lib/ai/thinking-level";
 import type { AppConfig, OpenAIInstance } from "@/types/api";
 
 type OpenAIConfig = NonNullable<AppConfig["openai"]>;
@@ -44,7 +44,7 @@ export function OpenAIInstanceSettings({ value, onChange }: OpenAIInstanceSettin
         onChange({ ...value, instances: instances.map((instance) => instance.id === activeId ? { ...instance, [key]: next } : instance) });
     };
 
-    const updateThinkingLevel = (level: ThinkingLevel | undefined) => {
+    const updateThinkingLevel = (level: ThinkingLevelSetting | undefined) => {
         onChange({ ...value, instances: instances.map((instance) => instance.id === activeId ? { ...instance, thinkingLevel: level } : instance) });
     };
 
@@ -157,7 +157,9 @@ export function OpenAIInstanceSettings({ value, onChange }: OpenAIInstanceSettin
                         apiKey={selected.apiKey}
                         baseUrl={selected.baseUrl}
                         currentModel={selected.model}
-                        onModelChange={(model) => updateSelected('model', model)}
+                        onModelChange={(model) => onChange({ ...value, instances: instances.map(instance => instance.id === selected.id
+                            ? { ...instance, model, thinkingLevel: model === instance.model ? instance.thinkingLevel : 'default' }
+                            : instance) })}
                         thinkingLevel={selected.thinkingLevel}
                         onThinkingLevelChange={updateThinkingLevel}
                         docsHref={docs?.models}

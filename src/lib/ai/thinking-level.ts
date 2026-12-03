@@ -4,15 +4,73 @@
  */
 import type { AiProviderId } from '../config/types';
 
-export type ThinkingLevel = 'low' | 'medium' | 'high';
+export const THINKING_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type ThinkingLevel = typeof THINKING_LEVELS[number];
+export const THINKING_LEVEL_SETTINGS = ['default', ...THINKING_LEVELS] as const;
+export type ThinkingLevelSetting = typeof THINKING_LEVEL_SETTINGS[number];
+export const BASIC_THINKING_LEVELS = ['low', 'medium', 'high'] as const;
+type BasicThinkingLevel = typeof BASIC_THINKING_LEVELS[number];
 
-export const THINKING_LEVELS = ['low', 'medium', 'high'] as const satisfies readonly ThinkingLevel[];
-
-/** 配置中的思考等级；非法或空值按未设置处理 */
+/** 配置中的默认档与无效值均省略思考参数。 */
 export function normalizeThinkingLevel(value: unknown): ThinkingLevel | undefined {
-    return typeof value === 'string' && (THINKING_LEVELS as readonly string[]).includes(value)
-        ? value as ThinkingLevel
-        : undefined;
+    return THINKING_LEVELS.find(level => level === value);
+}
+
+/** 模型列表的等级数组一般按服务商推荐顺序排列。 */
+function parseThinkingLevels(value: unknown): ThinkingLevel[] | undefined {
+    if (!Array.isArray(value)) return undefined;
+    const levels = value.map((entry: unknown) => normalizeThinkingLevel(typeof entry === 'string' ? entry.toLowerCase() : undefined));
+    return [...new Set(levels.filter(level => level !== undefined))];
+}
+
+interface EffortMetadata {
+    supported_levels?: unknown;
+    supportedLevels?: unknown;
+    levels?: unknown;
+    efforts?: unknown;
+}
+
+interface ThinkingLevelMetadata {
+    effort?: EffortMetadata;
+    supported_reasoning_efforts?: unknown;
+    supported_reasoning_levels?: unknown;
+    reasoning_efforts?: unknown;
+    reasoning_levels?: unknown;
+    supported_thinking_levels?: unknown;
+    thinking_levels?: unknown;
+    supportedThinkingLevels?: unknown;
+    thinkingLevels?: unknown;
+}
+
+/** DeepSeek 的 effort.supported_levels 以及兼容网关提供的明确档位。 */
+export function reportedThinkingLevels(entry: RawModelEntry): ThinkingLevel[] | undefined {
+    const nested = [entry.reasoning, entry.thinking, entry.capabilities?.reasoning, entry.capabilities?.thinking];
+    const candidates = [
+        entry.effort?.supported_levels, entry.effort?.supportedLevels,
+        entry.supported_reasoning_efforts, entry.supported_reasoning_levels, entry.reasoning_efforts, entry.reasoning_levels,
+        entry.supported_thinking_levels, entry.thinking_levels, entry.supportedThinkingLevels, entry.thinkingLevels,
+        ...nested.flatMap((value) => {
+            if (!value || typeof value !== 'object') return [];
+            const metadata = value as EffortMetadata;
+            return [metadata.supported_levels, metadata.supportedLevels, metadata.levels, metadata.efforts];
+        }),
+    ];
+    for (const candidate of candidates) {
+        const levels = parseThinkingLevels(candidate);
+        if (levels !== undefined) return levels;
+    }
+    return undefined;
+}
+
+/** 只提供当前请求协议可以编码的档位。 */
+export function supportedThinkingLevels(provider: AiProviderId, model: string, levels: readonly ThinkingLevel[]): readonly ThinkingLevel[] {
+    if (provider === 'gemini') {
+        const usesLevels = isGeminiThinkingLevelModel(model);
+        return levels.filter(level => level === 'low' || level === 'medium' || level === 'high'
+            || (usesLevels ? level === 'minimal' : level === 'none'));
+    }
+    if (provider === 'anthropic') return levels.filter(level => level !== 'minimal');
+    return levels;
 }
 
 /** 服务商模型列表中能反馈的思考能力；缺省时按模型名推断 */
@@ -27,9 +85,8 @@ interface RawModelCapabilities {
     thinking?: unknown;
 }
 
-export interface RawModelEntry {
+export interface RawModelEntry extends ThinkingLevelMetadata, RawModelCapabilities {
     id: string;
-    thinking?: unknown;
     supported_parameters?: unknown;
     capabilities?: RawModelCapabilities;
 }
@@ -67,6 +124,8 @@ export function providerThinkingCapability(provider: AiProviderId, entry: RawMod
 /** 常见推理模型名：模型列表没有能力反馈时用来推断 */
 const ANTHROPIC_THINKING = /^claude-(opus|sonnet|fable|mythos|haiku)-(3-7|[4-9])/i;
 const GEMINI_THINKING = /gemini-(2\.5|3|4|5)/i;
+const GEMINI_THINKING_LEVEL = /gemini-(3|4|5)/i;
+const isGeminiThinkingLevelModel = (model: string) => GEMINI_THINKING_LEVEL.test(model);
 const OPENAI_THINKING = /^(o[1-9]|gpt-(5|6|7))/i;
 /** OpenAI 兼容渠道的推理模型族；只列明确以思考为卖点的名称，避免把普通模型误判为支持 */
 const COMPATIBLE_THINKING = /(^|\/)(deepseek-(reasoner|r1)|qwq|qwen3|glm-(4\.5|4\.6|5|6)|kimi-k2|kimi-k3|minimax-m[2-9]|doubao-seed|step-[3-9])(-|$|\/)/i;
@@ -90,9 +149,12 @@ export function resolveThinkingCapability(
     return { supported: inferThinkingSupport(provider, model), source: 'model' };
 }
 
-/** Gemini 2.5 按 token 预算发送思考等级；Gemini 3 起改用 thinkingLevel 字符串 */
-export function geminiThinkingConfig(model: string, level: ThinkingLevel): { thinkingLevel: ThinkingLevel } | { thinkingBudget: number } {
-    if (/gemini-(3|4|5)/i.test(model)) return { thinkingLevel: level };
-    const budgets: Record<ThinkingLevel, number> = { low: 1024, medium: 8192, high: 24576 };
+/** Gemini 2.5 按 token 预算发送思考等级；Gemini 3 起改用 thinkingLevel 字符串。 */
+export function geminiThinkingConfig(model: string, level: ThinkingLevel): { thinkingLevel: BasicThinkingLevel | 'minimal' } | { thinkingBudget: number } | undefined {
+    if (level === 'max' || level === 'xhigh') return undefined;
+    if (isGeminiThinkingLevelModel(model)) return level === 'none' ? undefined : { thinkingLevel: level };
+    if (level === 'none') return { thinkingBudget: 0 };
+    if (level === 'minimal') return undefined;
+    const budgets: Record<BasicThinkingLevel, number> = { low: 1024, medium: 8192, high: 24576 };
     return { thinkingBudget: budgets[level] };
 }

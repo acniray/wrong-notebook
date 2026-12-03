@@ -1101,10 +1101,15 @@ export const en = {
                 thinkingLevelDefault: "Default (unset)",
                 thinkingLevelHint: "Chosen from the capability reported in the provider's model list. Leave unset to use the provider default; refreshing the model list updates the options.",
                 thinkingLevelUnsupported: "The current model does not report thinking support. Options follow the model list after a refresh.",
+                thinkingLevelSaved: "{level} (saved)",
                 thinkingLevels: {
+                    none: "Off",
+                    minimal: "Minimal",
                     low: "Low (faster, cheaper)",
                     medium: "Medium (balanced)",
                     high: "High (deeper, slower)",
+                    xhigh: "Extra high",
+                    max: "Max",
                 },
                 save: "Save AI Settings",
                 instances: "Instances",
@@ -1595,6 +1600,7 @@ export const en = {
         },
         modelSelector: {
             modelName: "Model Name",
+            refreshModels: "Refresh model list",
             selectFromList: "Select from List",
             selectModel: "Select Model",
             customInput: "Custom Input...",

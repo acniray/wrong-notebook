@@ -1,7 +1,7 @@
 import { AzureOpenAI } from "openai";
 import type OpenAI from "openai";
 import type { AIConfig } from "./types";
-import type { ThinkingLevel } from "./thinking-level";
+import type { ThinkingLevelSetting } from "./thinking-level";
 import { OpenAIProvider } from "./openai-provider";
 
 const DEFAULT_API_VERSION = '2024-02-15-preview';
@@ -13,7 +13,7 @@ export interface AzureConfig {
     deploymentName?: string; // 部署名称
     apiVersion?: string;     // API 版本
     model?: string;          // 显示用模型名
-    thinkingLevel?: ThinkingLevel;
+    thinkingLevel?: ThinkingLevelSetting;
 }
 
 /** Azure 特有的客户端构造参数，随 AIConfig 一起传给 OpenAIProvider 的 createClient */

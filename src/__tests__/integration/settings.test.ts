@@ -292,8 +292,8 @@ describe('/api/settings', () => {
                     gemini: { thinkingLevel: 'high' },
                     anthropic: { thinkingLevel: 'medium' },
                     azure: { thinkingLevel: 'low' },
-                    deepseek: { thinkingLevel: 'high' },
-                    'openai-responses': { thinkingLevel: 'medium' },
+                    deepseek: { thinkingLevel: 'max' },
+                    'openai-responses': { thinkingLevel: 'xhigh' },
                     minimaxCode: { thinkingLevel: 'low' },
                     openai: { instances: [{ id: 'test-instance', name: 'Test', apiKey: 'k', baseUrl: 'https://api.openai.com/v1', model: 'gpt-6.1-sol', thinkingLevel: 'high' }] },
                 }),
@@ -304,16 +304,16 @@ describe('/api/settings', () => {
             expect(updateCall.gemini?.thinkingLevel).toBe('high');
             expect(updateCall.anthropic?.thinkingLevel).toBe('medium');
             expect(updateCall.azure?.thinkingLevel).toBe('low');
-            expect(updateCall.deepseek?.thinkingLevel).toBe('high');
-            expect(updateCall['openai-responses']?.thinkingLevel).toBe('medium');
+            expect(updateCall.deepseek?.thinkingLevel).toBe('max');
+            expect(updateCall['openai-responses']?.thinkingLevel).toBe('xhigh');
             expect(updateCall.minimaxCode?.thinkingLevel).toBe('low');
             expect(updateCall.openai?.instances?.[0]?.thinkingLevel).toBe('high');
 
             mocks.mockUpdateAppConfig.mockClear();
             for (const body of [
-                { gemini: { thinkingLevel: 'xhigh' } },
-                { anthropic: { thinkingLevel: 'max' } },
-                { openai: { instances: [{ id: 'test-instance', name: 'Test', apiKey: 'k', baseUrl: 'https://api.openai.com/v1', model: 'gpt-6.1-sol', thinkingLevel: 'none' }] } },
+                { gemini: { thinkingLevel: 'ultra' } },
+                { anthropic: { thinkingLevel: 'invalid' } },
+                { openai: { instances: [{ id: 'test-instance', name: 'Test', apiKey: 'k', baseUrl: 'https://api.openai.com/v1', model: 'gpt-6.1-sol', thinkingLevel: 'ultra' }] } },
             ]) {
                 const invalid = await POST(new Request('http://localhost/api/settings', {
                     method: 'POST',

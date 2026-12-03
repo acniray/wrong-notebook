@@ -189,6 +189,17 @@ describe('config module', () => {
             expect(config.gemini).toBeDefined();
         });
 
+        it('读取旧版保存的 DeepSeek 最高档，并允许明确恢复默认', async () => {
+            vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify({ deepseek: { reasoningEffort: 'max' } }));
+            const { getAppConfig, updateAppConfig } = await import('@/lib/config');
+            expect(getAppConfig().deepseek?.thinkingLevel).toBe('max');
+
+            const saved = updateAppConfig({ deepseek: { thinkingLevel: 'default' } });
+            vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify(saved));
+            expect(getAppConfig().deepseek).toMatchObject({ thinkingLevel: 'default' });
+            expect(getAppConfig().deepseek).not.toHaveProperty('reasoningEffort');
+        });
+
         it('应该在配置文件解析失败时返回默认值', async () => {
             vi.mocked(fs.readFileSync).mockReturnValue('invalid json{');
 

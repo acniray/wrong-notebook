@@ -6,7 +6,7 @@ import type { ParsedQuestionFromSchema } from './schema';
 import type { MistakeStatus } from '@/lib/question/mistake-status';
 import type { CustomQuestionTypeInfo } from '@/lib/question/custom-question-type';
 import type { NarrationSegment } from '../svg-animation';
-import type { ThinkingLevel } from './thinking-level';
+import type { ThinkingLevelSetting } from './thinking-level';
 export type { MistakeStatus };
 
 export type DifficultyLevel = 'easy' | 'medium' | 'hard' | 'harder';
@@ -151,7 +151,7 @@ export interface AIConfig {
     baseUrl?: string;
     model?: string;
     /** 思考等级：按渠道接口格式发送；空表示沿用服务端默认行为 */
-    thinkingLevel?: ThinkingLevel;
+    thinkingLevel?: ThinkingLevelSetting;
     /** 附加请求头（兼容接口要求客户端标识时使用，如 MiniMax Code） */
     headers?: Record<string, string>;
     // Azure OpenAI 特有字段

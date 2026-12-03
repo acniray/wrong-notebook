@@ -1,7 +1,7 @@
 import { isVendorProvider } from "@/lib/ai/vendor-presets";
 import { resolveProviderAssignment } from "@/lib/ai/routing";
 import type { AiProviderId } from "@/lib/config/types";
-import type { ThinkingLevel } from "@/lib/ai/thinking-level";
+import type { ThinkingLevelSetting } from "@/lib/ai/thinking-level";
 import type { AppConfig } from "@/types/api";
 
 /** /api/ai/test 的请求体 */
@@ -16,7 +16,7 @@ export interface AITestRequest {
     deploymentName?: string;
     apiVersion?: string;
     /** 思考等级；与正常调用使用同一档位 */
-    thinkingLevel?: ThinkingLevel;
+    thinkingLevel?: ThinkingLevelSetting;
     // 语言
     language?: 'zh' | 'en';
 }
