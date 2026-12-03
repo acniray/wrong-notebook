@@ -57,17 +57,39 @@ test('Admin can configure OpenAI settings with multi-instance support', async ({
     await expect(effort).toHaveText('默认（未设置）');
     await page.getByRole('button', { name: '刷新模型列表' }).click();
     await expect(page.locator('input[placeholder="gpt-6.1-sol"]')).toHaveCount(0);
-    await effort.click();
-    await expect(page.getByRole('option', { name: '中（平衡）' })).toHaveCount(0);
-    await expect(page.getByRole('option', { name: '最高', exact: true })).toBeVisible();
-    await page.getByRole('option', { name: '极致', exact: true }).click();
 
-    // 7. Save Settings
-    const savedResponse = page.waitForResponse((response) => response.url().endsWith('/api/settings') && response.request().method() === 'POST');
+    const saveButton = page.getByRole('button', { name: /保存 AI 设置|Save AI Settings/ });
+    const waitForSave = () => page.waitForResponse((response) => response.url().endsWith('/api/settings') && response.request().method() === 'POST');
+    const oldSaveReady = Promise.withResolvers<void>();
+    const releaseOldSave = Promise.withResolvers<void>();
+    await page.route('**/api/settings', async (route) => {
+        const response = await route.fetch();
+        oldSaveReady.resolve();
+        await releaseOldSave.promise;
+        await route.fulfill({ response });
+    }, { times: 1 });
+    const oldSave = waitForSave();
+    await saveButton.click();
+    try {
+        await oldSaveReady.promise;
+        await effort.click();
+        await expect(page.getByRole('option', { name: '中（平衡）' })).toHaveCount(0);
+        await expect(page.getByRole('option', { name: '最高', exact: true })).toBeVisible();
+        await page.getByRole('option', { name: '极致', exact: true }).click();
+        await expect(effort).toHaveText('极致');
+    } finally {
+        releaseOldSave.resolve();
+    }
+    expect((await oldSave).ok()).toBeTruthy();
+    await expect(saveButton).toBeEnabled();
+    await expect(effort).toHaveText('极致');
 
-    await page.getByRole('button', { name: /保存 AI 设置|Save AI Settings/ }).click();
-
-    expect((await savedResponse).ok()).toBeTruthy();
+    const savedResponse = waitForSave();
+    await saveButton.click();
+    const response = await savedResponse;
+    expect(response.ok()).toBeTruthy();
+    expect(response.request().postDataJSON().openai.instances).toContainEqual(expect.objectContaining({ name: instanceName, thinkingLevel: 'ultra' }));
+    expect((await response.json()).openai.instances).toContainEqual(expect.objectContaining({ name: instanceName, thinkingLevel: 'ultra' }));
     // 等待保存完成
     await expect(page.getByRole('status').filter({ hasText: /设置已保存|Settings saved/ })).toBeVisible();
 
