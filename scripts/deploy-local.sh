@@ -1,27 +1,21 @@
 #!/usr/bin/env bash
-# 本地源码部署：main 快进上游 → runtime 合入本地修改 → 迁移 → 构建到 .next-staging → 原子切换 → 重启服务。
-# 供 systemd 定时器（wrong-notebook-update.timer）无人值守调用，也可手工执行。
+# 部署当前检出的提交，依次执行数据库迁移、构建、切换产物、重启和健康检查。
+# 手动完成代码同步和集成后运行。
 #
-# 用法：
-#   scripts/deploy-local.sh            有更新才构建
-#   scripts/deploy-local.sh --force    即使没有新提交也重新构建
-#   scripts/deploy-local.sh --no-merge 只做「构建 + 切换 + 重启」（调试构建用）
+#   scripts/deploy-local.sh          提交或依赖锁变化时构建
+#   scripts/deploy-local.sh --force  强制重新构建
 #
-# 安全保证：
-#   - 合并冲突时中止，运行中的旧版本不受影响
-#   - 构建失败时中止，旧版本继续服务
-#   - 切换后健康检查失败时自动回滚到上一版本
+# 构建失败时旧版本继续运行，切换后健康检查失败时自动回滚。
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$repo"
 
 force=false
-merge=true
 for arg in "$@"; do
     case "$arg" in
         --force) force=true ;;
-        --no-merge) merge=false ;;
+        --no-merge) ;; # 兼容已有手工部署命令
         *) echo "未知参数：$arg" >&2; exit 2 ;;
     esac
 done
@@ -36,26 +30,9 @@ backup=.next-previous
 stamp="$repo/.deploy-stamp"
 services=(wrong-notebook wrong-notebook-https)
 
-# 1) 同步代码
-if $merge; then
-    current=$(git rev-parse --abbrev-ref HEAD)
-    [[ $current == runtime ]] || die "当前分支是 $current，自动部署要求停在 runtime"
-    [[ -z $(git status --porcelain) ]] || die "工作区有未提交改动，跳过自动部署"
-
-    log "同步上游"
-    git fetch --prune upstream || die "拉取 upstream 失败"
-    git checkout main --quiet
-    git merge --ff-only upstream/main --quiet || die "main 无法快进到上游（可能有本地提交）"
-    git checkout runtime --quiet
-    if ! git merge main --no-edit --quiet; then
-        git merge --abort || true
-        die "runtime 合并 main 冲突，旧版本继续运行"
-    fi
-    # 同步成功后把 main 与 runtime 推到自己的 fork，fork 是自己代码线的家；
-    # 推送失败不影响部署（网络问题下次再推），日常让 fork 与本地保持一致
-    git push --quiet origin main runtime 2>/dev/null || log "推送 fork 失败，下次部署再同步"
-fi
-
+# 1) 确认源码与写入产物的提交号一致
+changes=$(git status --porcelain)
+[[ -z $changes ]] || die "工作区有未提交改动，请先处理后再部署"
 head=$(git rev-parse HEAD)
 lock_hash=$(sha256sum package-lock.json | cut -d' ' -f1)
 deployed=$(cat "$stamp" 2>/dev/null || true)
@@ -85,14 +62,15 @@ PRISMA_SCHEMA_ENGINE_BINARY="$repo/node_modules/@prisma/engines/schema-engine" \
 version=$(git describe --tags --match 'v[0-9]*' --always 2>/dev/null || true)
 log "构建 $head（版本 ${version:-package.json}）"
 rm -rf "$staging"
-if ! APP_VERSION="$version" APP_REVISION="$head" NEXT_DIST_DIR="$staging" npm run build >/tmp/wrong-notebook-build.log 2>&1; then
+build_status=0
+APP_VERSION="$version" APP_REVISION="$head" NEXT_DIST_DIR="$staging" npm run build >/tmp/wrong-notebook-build.log 2>&1 || build_status=$?
+# Next 会为临时构建目录改写 tsconfig.json 的 include 路径。
+git restore --worktree -- tsconfig.json
+if (( build_status != 0 )); then
     tail -30 /tmp/wrong-notebook-build.log >&2
     rm -rf "$staging"
     die "构建失败，详见 /tmp/wrong-notebook-build.log"
 fi
-
-# Next 会因 distDir 变化改写 tsconfig.json 的 include 路径，还原以免工作区变脏影响下次自动部署
-git checkout -- tsconfig.json 2>/dev/null || true
 
 # 5) 布置 standalone：静态资源 + 指回仓库的软链（数据库、配置、证书都在仓库里）
 cp -r public "$staging/standalone/public"

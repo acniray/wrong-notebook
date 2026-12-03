@@ -1,21 +1,23 @@
 # 本地源码生产部署（systemd 用户服务 + 内置 HTTPS）
 
-不用 Docker，在本机以生产模式长期运行：`main` 分支只同步上游，`runtime` 分支合入本地修改并用于跑服务。
+在本机使用 Next.js 生产构建和 systemd 用户服务运行错题本。
 
 ## 分支约定
 
 | 分支 | 用途 |
 | --- | --- |
-| `main` | 永远快进同步上游（`git merge --ff-only upstream/main`），不直接承载本地修改 |
-| `feature/*` | 本地功能开发 |
-| `runtime` | 运行分支：合并 `main` 与本地功能分支，服务始终从此分支构建运行 |
+| `main` | 手动快进同步上游 |
+| `develop` | 集成上游与本地功能，验证并部署 |
+| `feature/*` | 独立功能开发 |
 
-更新流程：
+需要更新上游时，手动执行以下命令。合并有冲突时，先在 `develop` 解决并验证，再运行部署脚本。
 
 ```bash
-git checkout main && git fetch upstream && git merge --ff-only upstream/main
-git checkout runtime && git merge main && git merge feature/xxx   # 按需
-# 然后按下文「更新与重启」重建
+git fetch upstream
+git switch main
+git merge --ff-only upstream/main
+git switch develop
+git merge main
 ```
 
 ## 目录与数据
@@ -157,71 +159,17 @@ sudo setcap cap_net_bind_service=+ep /usr/bin/node
 
 ## 更新与重启
 
-### 自动更新（推荐）
-
-`scripts/deploy-local.sh` 完成「main 快进上游 → runtime 合并 → 依赖与迁移 → 构建 → 原子切换 → 重启 → 健康检查」全过程，
-配合 systemd 定时器每天自动检查一次：
-
-```ini
-# ~/.config/systemd/user/wrong-notebook-update.service
-[Unit]
-Description=Wrong Notebook 自动更新（同步上游、构建、部署、重启）
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=oneshot
-WorkingDirectory=%h/wrong-notebook
-Environment=PATH=/usr/local/bin:/usr/bin:/bin
-Environment=HOME=%h
-ExecStart=%h/wrong-notebook/scripts/deploy-local.sh
-```
-
-```ini
-# ~/.config/systemd/user/wrong-notebook-update.timer
-[Unit]
-Description=每天检查 Wrong Notebook 上游更新
-
-[Timer]
-OnCalendar=*-*-* 04:30:00
-Persistent=true
-RandomizedDelaySec=10min
-
-[Install]
-WantedBy=timers.target
-```
-
-```bash
-systemctl --user daemon-reload
-systemctl --user enable --now wrong-notebook-update.timer
-systemctl --user start wrong-notebook-update.service   # 立即检查一次
-journalctl --user -u wrong-notebook-update -f          # 查看运行日志
-```
-
-行为说明：
-
-- 版本号与提交号在**构建时**由 `git describe` / `git rev-parse` 注入产物（`next.config.ts` 的 `env`），
-  部署后 `/api/health` 与「设置 → 关于」显示真实版本，不需要手工设置运行时环境变量
-- 构建写在 `.next-staging`，成功后与 `.next` 原子切换并重启；**合并冲突、构建失败或健康检查失败都会保留旧版本继续运行**（切换后失败会自动回滚）
-- 依赖锁文件变化时才 `npm ci`，随后自动补齐 Prisma OpenSSL 3.0 引擎
-- 工作区有未提交改动时脚本会拒绝执行，避免把调试代码带上生产
-
-手工控制：
-
-```bash
-scripts/deploy-local.sh              # 有更新才构建
-scripts/deploy-local.sh --force      # 强制重建（如改了 .env 或系统库）
-scripts/deploy-local.sh --no-merge   # 只构建部署，不碰 git
-```
-
-### 手工更新
-
-不使用定时器时，等价操作：
+在部署目录检出已验证的 `develop` 提交并确认工作区干净后，手动运行部署脚本。脚本使用当前提交，依次准备依赖、应用数据库迁移、构建产物、重启服务并执行健康检查。
 
 ```bash
 cd ~/wrong-notebook
-scripts/deploy-local.sh
+scripts/deploy-local.sh              # 提交或依赖锁变化时构建
+scripts/deploy-local.sh --force      # 强制重建（如改了 .env 或系统库）
 ```
+
+- 版本号与提交号在构建时写入产物，部署后可通过 `/api/health` 和「设置 → 关于」核对。
+- 产物先构建到 `.next-staging`，成功后再切换到 `.next` 并重启。构建失败时旧版本继续运行，切换后的健康检查失败时自动回滚。
+- 依赖锁文件变化或缺少 `node_modules` 时运行 `npm ci`，部署脚本负责准备 Prisma OpenSSL 3.0 引擎。
 
 ## 排障
 
