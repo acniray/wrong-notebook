@@ -102,7 +102,8 @@ export function SettingsDialog() {
         setSaving(true);
         try {
             const updated = await apiClient.post<AppConfig>("/api/settings", config);
-            setConfig(updated);
+            // 保存期间仍可编辑，响应只替换本次提交的草稿。
+            setConfig(current => current === config ? updated : current);
             setTimeZone(updated.timeZone || DEFAULT_TIME_ZONE);
             setNumbering(isQuestionNumbering(updated.questionNumbering) ? updated.questionNumbering : DEFAULT_QUESTION_NUMBERING);
             toast.success(t.settings?.messages?.saved || "Settings saved");
