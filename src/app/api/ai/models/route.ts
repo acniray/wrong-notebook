@@ -3,47 +3,25 @@ import { withAdmin } from '@/lib/api-handler';
 import { aiModelsBodySchema } from '@/lib/schemas/ai';
 import { DEFAULT_ANTHROPIC_BASE_URL } from '@/lib/ai/anthropic-provider';
 import { isVendorProvider, VENDOR_PRESETS } from '@/lib/ai/vendor-presets';
-import { resolveThinkingCapability } from '@/lib/ai/thinking-level';
+import { reportedThinkingLevels, resolveThinkingCapability, supportedThinkingLevels } from '@/lib/ai/thinking-level';
+import type { RawModelEntry } from '@/lib/ai/thinking-level';
+import type { AIModel } from '@/types/api';
 import type { AiProviderId } from '@/lib/config/types';
 import { createLogger } from '@/lib/logger';
 import { normalizeHttpBaseUrl } from '@/lib/utils';
 
 const logger = createLogger('api:ai:models');
 
-interface ModelInfo {
-    id: string;
-    name: string;
-    owned_by?: string;
-    /** 思考能力：模型列表反馈优先，缺省时按模型名推断 */
-    thinking?: boolean;
-}
+type RawOpenAIModel = RawModelEntry & { owned_by?: string };
+type RawGeminiModel = Omit<RawModelEntry, 'id'> & { name: string };
+type RawAnthropicModel = RawModelEntry & { display_name?: string };
 
-/** 模型列表条目附带的思考能力字段；各服务商格式不同，缺省时按模型名推断 */
-interface RawOpenAIModel {
-    id: string;
-    owned_by?: string;
-    thinking?: unknown;
-    supported_parameters?: unknown;
-    capabilities?: {
-        reasoning?: unknown;
-        thinking?: unknown;
-    };
+function modelThinking(provider: AiProviderId, entry: RawModelEntry): Pick<AIModel, 'thinking' | 'thinkingLevels'> {
+    const reported = reportedThinkingLevels(entry);
+    if (reported === undefined) return { thinking: resolveThinkingCapability(provider, entry.id, entry).supported };
+    const thinkingLevels = [...supportedThinkingLevels(provider, entry.id, reported)];
+    return { thinking: thinkingLevels.length > 0, thinkingLevels };
 }
-
-interface RawGeminiModel {
-    name: string;
-    thinking?: unknown;
-}
-
-interface RawAnthropicModel {
-    id: string;
-    display_name?: string;
-    capabilities?: {
-        thinking?: unknown;
-    };
-}
-
-/** 模型列表条目传入思考能力解析器；缺省字段由解析器按模型名推断 */
 
 // 从模型 ID 中提取短名称
 function extractModelName(modelId: string): string {
@@ -51,7 +29,7 @@ function extractModelName(modelId: string): string {
     return modelId.replace(/^models\//, '');
 }
 
-async function fetchGeminiModels(apiKey: string, baseUrl: string): Promise<ModelInfo[]> {
+async function fetchGeminiModels(apiKey: string, baseUrl: string): Promise<AIModel[]> {
     const url = `${baseUrl}/v1beta/models?key=${encodeURIComponent(apiKey)}`;
 
     const response = await fetch(url, {
@@ -72,20 +50,16 @@ async function fetchGeminiModels(apiKey: string, baseUrl: string): Promise<Model
                 id,
                 name: id,
                 owned_by: 'Google',
-                thinking: resolveThinkingCapability('gemini', id, { id, thinking: m.thinking }).supported,
+                ...modelThinking('gemini', { ...m, id }),
             };
         });
 }
 
-async function fetchOpenAIModels(provider: AiProviderId, apiKey: string, baseUrl: string): Promise<ModelInfo[]> {
-    const url = `${baseUrl}/models`;
-
-    const response = await fetch(url, {
-        headers: {
-            'Authorization': `Bearer ${apiKey}`,
-            'Content-Type': 'application/json',
-        },
-    });
+async function fetchOpenAIModels(provider: AiProviderId, apiKey: string, baseUrl: string, apiVersion?: string): Promise<AIModel[]> {
+    const azure = provider === 'azure';
+    const url = azure ? `${baseUrl}/openai/models?api-version=${encodeURIComponent(apiVersion || '2024-02-15-preview')}` : `${baseUrl}/models`;
+    const headers: Record<string, string> = azure ? { 'api-key': apiKey } : { Authorization: `Bearer ${apiKey}` };
+    const response = await fetch(url, { headers });
 
     if (!response.ok) {
         logger.error({ statusText: response.statusText }, 'OpenAI models API error');
@@ -99,11 +73,11 @@ async function fetchOpenAIModels(provider: AiProviderId, apiKey: string, baseUrl
             id: model.id,
             name: model.id,
             owned_by: model.owned_by,
-            thinking: resolveThinkingCapability(provider, model.id, model).supported,
+            ...modelThinking(provider, model),
         }));
 }
 
-async function fetchAnthropicModels(apiKey: string, baseUrl: string): Promise<ModelInfo[]> {
+async function fetchAnthropicModels(apiKey: string, baseUrl: string): Promise<AIModel[]> {
     const response = await fetch(`${baseUrl}/v1/models?limit=100`, {
         headers: {
             'x-api-key': apiKey,
@@ -121,7 +95,7 @@ async function fetchAnthropicModels(apiKey: string, baseUrl: string): Promise<Mo
         id: model.id,
         name: model.display_name || model.id,
         owned_by: 'Anthropic',
-        thinking: resolveThinkingCapability('anthropic', model.id, { id: model.id, capabilities: model.capabilities }).supported,
+        ...modelThinking('anthropic', model),
     }));
 }
 
@@ -139,17 +113,20 @@ export const POST = withAdmin(async (req: Request) => {
                 { status: 400 }
             );
         }
-        const { provider, apiKey, baseUrl } = parsed.data;
+        const { provider, apiKey, baseUrl, apiVersion } = parsed.data;
         // 未知渠道按 OpenAI 兼容处理；思考能力仍按该渠道的模型名推断
         const modelProvider: AiProviderId = provider === 'anthropic' || provider === 'gemini' || provider === 'azure' || provider === 'openai'
             ? provider
             : isVendorProvider(provider) ? provider : 'openai';
 
-        let models: ModelInfo[] = [];
+        let models: AIModel[];
         // 管理员可填写自建或第三方兼容地址，这里只允许 http/https
         const target = (fallback: string) => normalizeHttpBaseUrl(baseUrl || fallback);
 
-        if (provider === 'anthropic') {
+        if (provider === 'azure') {
+            if (!baseUrl) return NextResponse.json({ error: 'Azure endpoint is required', models: [] }, { status: 400 });
+            models = await fetchOpenAIModels(provider, apiKey, target(baseUrl), apiVersion);
+        } else if (provider === 'anthropic') {
             models = await fetchAnthropicModels(apiKey, target(DEFAULT_ANTHROPIC_BASE_URL));
         } else if (isVendorProvider(provider)) {
             models = await fetchOpenAIModels(modelProvider, apiKey, target(VENDOR_PRESETS[provider].baseUrl));

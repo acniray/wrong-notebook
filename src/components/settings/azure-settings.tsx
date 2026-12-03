@@ -3,12 +3,11 @@
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FieldLabel } from "@/components/settings/field-label";
-import { ThinkingLevelSelector } from "@/components/settings/thinking-level-selector";
+import { ModelSelector } from "@/components/ui/model-selector";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { getProviderDocs } from "@/lib/ai/provider-docs";
-import { resolveThinkingCapability } from "@/lib/ai/thinking-level";
-import type { ThinkingLevel } from "@/lib/ai/thinking-level";
+import type { ThinkingLevelSetting } from "@/lib/ai/thinking-level";
 import type { AppConfig } from "@/types/api";
 
 type AzureConfig = NonNullable<AppConfig["azure"]>;
@@ -23,7 +22,7 @@ export function AzureSettings({ value, onChange }: AzureSettingsProps) {
     const { t } = useLanguage();
     const docs = getProviderDocs("azure");
     const update = (key: keyof AzureConfig, next: string) => onChange({ ...value, [key]: next });
-    const updateThinkingLevel = (level: ThinkingLevel | undefined) => onChange({ ...value, thinkingLevel: level });
+    const updateThinkingLevel = (level: ThinkingLevelSetting | undefined) => onChange({ ...value, thinkingLevel: level });
     const required = (field?: string) => !field?.trim() ? 'border-destructive' : '';
 
     return (
@@ -63,18 +62,16 @@ export function AzureSettings({ value, onChange }: AzureSettingsProps) {
                     placeholder={t.settings?.ai?.azureApiVersionPlaceholder || "2024-02-15-preview"}
                 />
             </div>
-            <div className="space-y-2">
-                <Label>{t.settings?.ai?.azureModel || "Model Display Name"}</Label>
-                <Input
-                    value={value?.model || ''}
-                    onChange={(e) => update('model', e.target.value)}
-                    placeholder="gpt-4o"
-                />
-            </div>
-            <ThinkingLevelSelector
-                value={value?.thinkingLevel}
-                onChange={updateThinkingLevel}
-                supported={resolveThinkingCapability('azure', value?.model || value?.deploymentName || '').supported}
+            <ModelSelector
+                provider="azure"
+                apiKey={value?.apiKey}
+                baseUrl={value?.endpoint}
+                apiVersion={value?.apiVersion}
+                label={t.settings?.ai?.azureModel || "Model Display Name"}
+                currentModel={value?.model || value?.deploymentName}
+                onModelChange={(model) => onChange({ ...value, model, thinkingLevel: 'default' })}
+                thinkingLevel={value?.thinkingLevel}
+                onThinkingLevelChange={updateThinkingLevel}
             />
         </div>
     );

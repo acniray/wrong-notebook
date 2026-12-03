@@ -2,6 +2,7 @@
  * 导入与 AI 接口的请求体 zod 校验 schema
  */
 import { z } from "zod";
+import { THINKING_LEVEL_SETTINGS } from "@/lib/ai/thinking-level";
 
 /** 旧版 AI 图片接口的请求上限；新导入流程使用更严格的分批图片校验。 */
 export const MAX_AI_REQUEST_BODY_BYTES = 16 * 1024 * 1024;
@@ -80,7 +81,7 @@ export const aiTestBodySchema = z.object({
     endpoint: optionalText(500),
     deploymentName: optionalText(200),
     apiVersion: optionalText(50),
-    thinkingLevel: z.enum(['low', 'medium', 'high']).optional(),
+    thinkingLevel: z.enum(THINKING_LEVEL_SETTINGS).optional(),
     language: optionalLanguage,
 });
 
@@ -89,4 +90,5 @@ export const aiModelsBodySchema = z.object({
     provider: z.string().min(1).max(50).optional(),
     apiKey: z.string().min(1).max(500),
     baseUrl: optionalText(500),
+    apiVersion: optionalText(50),
 });

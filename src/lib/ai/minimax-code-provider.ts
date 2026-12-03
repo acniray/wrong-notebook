@@ -4,7 +4,7 @@ import type { CompletionObserver } from "./completion";
 import { withAccessToken } from "../minimax-code/auth";
 import { MINIMAX_CODE_HEADERS, MINIMAX_CODE_SITES } from "../minimax-code/constants";
 import type { MiniMaxCodeConfig, MiniMaxCodeSite } from "../minimax-code/constants";
-import type { ThinkingLevel } from "./thinking-level";
+import type { ThinkingLevelSetting } from "./thinking-level";
 
 /**
  * MiniMax Code OAuth 渠道（中国站与国际站）：用网页登录得到的 Access Token 调用 MiniMax Code 的 Anthropic 兼容接口。
@@ -15,7 +15,7 @@ export class MiniMaxCodeProvider implements AIService {
     private site: MiniMaxCodeSite;
     private completionObserver?: CompletionObserver;
 
-    private thinkingLevel?: ThinkingLevel;
+    private thinkingLevel?: ThinkingLevelSetting;
 
     constructor(config?: MiniMaxCodeConfig, site: MiniMaxCodeSite = 'cn') {
         this.site = site;

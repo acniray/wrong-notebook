@@ -14,30 +14,34 @@ import {
 import { ExternalLink, RefreshCw, Loader2 } from "lucide-react";
 import { ThinkingLevelSelector } from "@/components/settings/thinking-level-selector";
 import { apiClient } from "@/lib/api-client";
-import { AIModel, ModelsResponse } from "@/types/api";
+import type { AIModel, ModelsResponse } from "@/types/api";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { isVendorProvider, VENDOR_PRESETS } from "@/lib/ai/vendor-presets";
 import type { VendorProviderId } from "@/lib/ai/vendor-presets";
 import { resolveThinkingCapability } from "@/lib/ai/thinking-level";
-import type { ThinkingLevel } from "@/lib/ai/thinking-level";
+import type { ThinkingLevelSetting } from "@/lib/ai/thinking-level";
 import { frontendLogger } from "@/lib/frontend-logger";
 
 interface ModelSelectorProps {
-    provider: 'openai' | 'gemini' | 'anthropic' | VendorProviderId;
+    provider: 'openai' | 'gemini' | 'anthropic' | 'azure' | VendorProviderId;
     apiKey?: string;
     baseUrl?: string;
+    apiVersion?: string;
+    label?: string;
     currentModel?: string;
     onModelChange: (model: string) => void;
     /** 思考等级与保存回调；提供时在模型字段下方显示选择器 */
-    thinkingLevel?: ThinkingLevel;
-    onThinkingLevelChange?: (level: ThinkingLevel | undefined) => void;
+    thinkingLevel?: ThinkingLevelSetting;
+    onThinkingLevelChange?: (level: ThinkingLevelSetting) => void;
     /** 官方的模型列表文档，显示在字段名旁 */
     docsHref?: string;
 }
 
-export function ModelSelector({ provider, apiKey, baseUrl, currentModel, onModelChange, thinkingLevel, onThinkingLevelChange, docsHref }: ModelSelectorProps) {
+export function ModelSelector({ provider, apiKey, baseUrl, apiVersion, label, currentModel, onModelChange, thinkingLevel, onThinkingLevelChange, docsHref }: ModelSelectorProps) {
     const { t } = useLanguage();
-    const [models, setModels] = useState<AIModel[]>([]);
+    const sourceKey = JSON.stringify([provider, apiKey, baseUrl, apiVersion]);
+    const [loaded, setLoaded] = useState<{ sourceKey: string; models: AIModel[] }>();
+    const models = loaded?.sourceKey === sourceKey ? loaded.models : [];
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [customModel, setCustomModel] = useState(currentModel || '');
@@ -64,17 +68,18 @@ export function ModelSelector({ provider, apiKey, baseUrl, currentModel, onModel
                 provider,
                 apiKey,
                 ...(baseUrl && { baseUrl }),
+                ...(apiVersion && { apiVersion }),
             });
 
             // Check if there's an error message in the response
             if ('error' in data && typeof data.error === 'string') {
                 setError(data.error);
                 setUseCustom(true);
-                setModels([]);
+                setLoaded({ sourceKey, models: [] });
                 return;
             }
 
-            setModels(data.models);
+            setLoaded({ sourceKey, models: data.models });
 
             if (data.models.length === 0) {
                 setError(t.modelSelector?.noVisionModel || "No vision model found, please enter manually");
@@ -106,13 +111,13 @@ export function ModelSelector({ provider, apiKey, baseUrl, currentModel, onModel
     };
 
     // 模型列表已拉取时按列表反馈判断；未拉取时按模型名推断，刷新后随列表更新
-    const listedModel = models.find((model) => model.id === currentModel);
-    const thinkingSupported = resolveThinkingCapability(provider, currentModel || '', listedModel).supported;
+    const listedModel = models.find((model) => model.id === currentModel?.replace(/^models\//, ''));
+    const thinkingSupported = listedModel?.thinking ?? resolveThinkingCapability(provider, currentModel || '').supported;
 
     return (
         <div className="space-y-2">
             <div className="flex items-center gap-2">
-                <Label className="flex-1">{t.modelSelector?.modelName || 'Model Name'}</Label>
+                <Label className="flex-1">{label || t.modelSelector?.modelName || 'Model Name'}</Label>
                 {docsHref && (
                     <a href={docsHref} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground underline">
                         {t.settings.ai.docLinks.models}
@@ -124,6 +129,7 @@ export function ModelSelector({ provider, apiKey, baseUrl, currentModel, onModel
                     variant="outline"
                     size="sm"
                     onClick={fetchModels}
+                    aria-label={t.modelSelector.refreshModels}
                     disabled={loading || !apiKey}
                 >
                     {loading ? (
@@ -143,7 +149,7 @@ export function ModelSelector({ provider, apiKey, baseUrl, currentModel, onModel
                     <Input
                         value={customModel}
                         onChange={(e) => handleCustomModelChange(e.target.value)}
-                        placeholder={isVendorProvider(provider) ? VENDOR_PRESETS[provider].model : provider === 'openai' ? "gpt-6.1-sol" : "gemini-1.5-flash"}
+                        placeholder={isVendorProvider(provider) ? VENDOR_PRESETS[provider].model : provider === 'openai' ? "gpt-6.1-sol" : provider === 'azure' ? "gpt-4o" : "gemini-1.5-flash"}
                     />
                     {models.length > 0 && (
                         <Button
@@ -184,6 +190,7 @@ export function ModelSelector({ provider, apiKey, baseUrl, currentModel, onModel
                     value={thinkingLevel}
                     onChange={onThinkingLevelChange}
                     supported={thinkingSupported}
+                    reportedLevels={listedModel?.thinkingLevels}
                 />
             )}
         </div>

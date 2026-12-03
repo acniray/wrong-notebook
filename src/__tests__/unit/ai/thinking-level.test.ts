@@ -1,18 +1,36 @@
 import { describe, expect, it } from 'vitest';
-import { geminiThinkingConfig, normalizeThinkingLevel, resolveThinkingCapability } from '@/lib/ai/thinking-level';
+import { geminiThinkingConfig, normalizeThinkingLevel, reportedThinkingLevels, resolveThinkingCapability, supportedThinkingLevels } from '@/lib/ai/thinking-level';
 
 describe('思考等级配置', () => {
-    it('只接受 low / medium / high，其余值按未设置处理', () => {
+    it('接受详细档位，默认和未知值按未设置处理', () => {
         expect(normalizeThinkingLevel('low')).toBe('low');
         expect(normalizeThinkingLevel('medium')).toBe('medium');
         expect(normalizeThinkingLevel('high')).toBe('high');
-        expect(normalizeThinkingLevel('xhigh')).toBeUndefined();
+        expect(normalizeThinkingLevel('xhigh')).toBe('xhigh');
+        expect(normalizeThinkingLevel('max')).toBe('max');
+        expect(normalizeThinkingLevel('default')).toBeUndefined();
+        expect(normalizeThinkingLevel('unlimited')).toBeUndefined();
         expect(normalizeThinkingLevel('')).toBeUndefined();
         expect(normalizeThinkingLevel(undefined)).toBeUndefined();
     });
 });
 
 describe('模型思考能力', () => {
+    it('按 DeepSeek 格式保留 low、high、max，不补入没有返回的 medium', () => {
+        expect(reportedThinkingLevels({ id: 'deepseek-flash', effort: { supported_levels: ['low', 'high', 'max', 'max', 'unknown'] } }))
+            .toEqual(['low', 'high', 'max']);
+    });
+
+    it('区分没有反馈等级与明确不提供等级', () => {
+        expect(reportedThinkingLevels({ id: 'deepseek-v4-pro' })).toBeUndefined();
+        expect(reportedThinkingLevels({ id: 'deepseek-v4-pro', effort: { supported_levels: [] } })).toEqual([]);
+    });
+
+    it('按协议过滤无法发送的档位', () => {
+        expect(supportedThinkingLevels('gemini', 'gemini-3-pro', ['minimal', 'low', 'max'])).toEqual(['minimal', 'low']);
+        expect(supportedThinkingLevels('anthropic', 'claude-opus', ['minimal', 'high', 'max'])).toEqual(['high', 'max']);
+        expect(supportedThinkingLevels('deepseek', 'deepseek-flash', ['high', 'max'])).toEqual(['high', 'max']);
+    });
     it('Gemini 模型列表的 thinking 字段优先于模型名推断', () => {
         expect(resolveThinkingCapability('gemini', 'gemini-2.0-flash', { id: 'gemini-2.0-flash', thinking: true })).toEqual({ supported: true, source: 'provider' });
         expect(resolveThinkingCapability('gemini', 'gemini-2.5-flash', { id: 'gemini-2.5-flash', thinking: false })).toEqual({ supported: false, source: 'provider' });

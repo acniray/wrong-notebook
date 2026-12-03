@@ -1,36 +1,46 @@
 "use client";
 
+import { useId } from "react";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { THINKING_LEVELS } from "@/lib/ai/thinking-level";
-import type { ThinkingLevel } from "@/lib/ai/thinking-level";
+import { BASIC_THINKING_LEVELS, normalizeThinkingLevel } from "@/lib/ai/thinking-level";
+import type { ThinkingLevel, ThinkingLevelSetting } from "@/lib/ai/thinking-level";
 
 /** Radix Select 不接受空字符串值，用哨兵表示「默认（未设置）」 */
 const FOLLOW_DEFAULT = '__default__';
 
 interface ThinkingLevelSelectorProps {
-    value?: ThinkingLevel;
-    onChange: (level: ThinkingLevel | undefined) => void;
-    /** 当前模型是否支持思考等级；false 时只保留默认与已保存的档位 */
+    value?: ThinkingLevelSetting;
+    onChange: (level: ThinkingLevelSetting) => void;
     supported: boolean;
+    /** 明确返回的档位优先，空数组表示未提供任何可调档位。 */
+    reportedLevels?: readonly ThinkingLevel[];
 }
 
 /** 按模型列表反馈的能力选择思考等级；留空沿用服务商默认行为 */
-export function ThinkingLevelSelector({ value, onChange, supported }: ThinkingLevelSelectorProps) {
+export function ThinkingLevelSelector({ value, onChange, supported, reportedLevels }: ThinkingLevelSelectorProps) {
+    const id = useId();
     const { t } = useLanguage();
     const texts = t.settings?.ai;
-    const levels: readonly ThinkingLevel[] = supported ? THINKING_LEVELS : [];
-    const savedLevelMissing = value !== undefined && !levels.includes(value);
+    const levels = reportedLevels ?? (supported ? BASIC_THINKING_LEVELS : []);
+    const savedLevel = normalizeThinkingLevel(value);
+    const savedLevelMissing = savedLevel !== undefined && !levels.includes(savedLevel);
 
     return (
         <div className="space-y-2">
-            <Label>{texts?.thinkingLevel || "Thinking level"}</Label>
+            <Label htmlFor={id}>{texts?.thinkingLevel || "Thinking level"}</Label>
             <Select
-                value={value ?? FOLLOW_DEFAULT}
-                onValueChange={(next) => onChange(next === FOLLOW_DEFAULT ? undefined : THINKING_LEVELS.find((level) => level === next))}
+                value={savedLevel ?? FOLLOW_DEFAULT}
+                onValueChange={(next) => {
+                    if (next === FOLLOW_DEFAULT) onChange('default');
+                    else {
+                        const level = levels.find(level => level === next);
+                        if (level) onChange(level);
+                    }
+                }}
             >
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id={id}><SelectValue /></SelectTrigger>
                 <SelectContent>
                     <SelectItem value={FOLLOW_DEFAULT}>{texts?.thinkingLevelDefault || "Default (unset)"}</SelectItem>
                     {levels.map((level) => (
@@ -39,12 +49,12 @@ export function ThinkingLevelSelector({ value, onChange, supported }: ThinkingLe
                         </SelectItem>
                     ))}
                     {savedLevelMissing && (
-                        <SelectItem value={value}>{texts?.thinkingLevels?.[value] || value}</SelectItem>
+                        <SelectItem value={savedLevel} disabled>{texts.thinkingLevelSaved.replace("{level}", texts.thinkingLevels[savedLevel])}</SelectItem>
                     )}
                 </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">
-                {supported
+                {levels.length > 0
                     ? (texts?.thinkingLevelHint || "Chosen from the capability reported in the provider's model list. Leave unset to use the provider default.")
                     : (texts?.thinkingLevelUnsupported || "The current model does not report thinking support. Options follow the model list after a refresh.")}
             </p>

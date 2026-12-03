@@ -1138,10 +1138,15 @@ export const zh = {
                 thinkingLevelDefault: "默认（未设置）",
                 thinkingLevelHint: "按当前模型在服务商模型列表中反馈的能力选择；留空沿用服务商默认行为，刷新模型列表会更新可选项。",
                 thinkingLevelUnsupported: "当前模型未反馈支持思考等级，可选档位以模型列表为准。",
+                thinkingLevelSaved: "{level}（已保存）",
                 thinkingLevels: {
+                    none: "关闭",
+                    minimal: "最低",
                     low: "低（更快、更省）",
                     medium: "中（平衡）",
                     high: "高（更深入、更慢）",
+                    xhigh: "超高",
+                    max: "最高",
                 },
                 save: "保存 AI 设置",
                 instances: "配置实例",
@@ -1631,6 +1636,7 @@ export const zh = {
         },
         modelSelector: {
             modelName: "模型名称",
+            refreshModels: "刷新模型列表",
             selectFromList: "从列表中选择",
             selectModel: "选择模型",
             customInput: "自定义输入...",

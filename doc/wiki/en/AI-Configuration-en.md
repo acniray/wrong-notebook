@@ -46,7 +46,7 @@ Local Ollama connects through the OpenAI-compatible API. Pull a vision-capable m
 
 ## Thinking level
 
-Reasoning models let you pick a thinking level below the model field under **Settings → AI Provider**: Low (faster, cheaper), Medium (balanced) and High (deeper, slower). Options follow the capability reported in the provider's model list; refreshing the list updates them while keeping the saved level, and **Default (unset)** uses the provider's default behaviour.
+Choose a thinking level below the model field under **Settings → AI Provider**. When a provider lists specific levels, the selector uses that list. For example, a DeepSeek model that reports `low`, `high` and `max` offers Low, High and Max. Refreshing the model list updates the available levels while keeping the saved value. **Default (unset)** uses the provider's default behavior.
 
 Each channel sends the level in its own format: OpenAI / Compatible, Azure and Responses use `reasoning_effort` / `reasoning.effort`; Anthropic uses `output_config.effort`; Gemini 2.5 uses `thinkingBudget`, and Gemini 3+ uses `thinkingLevel`. Connection tests and normal calls use the same level; thinking time and tokens count toward the provider's quota.
 

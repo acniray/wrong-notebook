@@ -9,6 +9,7 @@ import { compactUsage, readRequestId } from './completion';
 import type { CompletionResult } from './completion';
 import { AI_IMAGE_NOT_SUPPORTED, isImageUnsupportedError } from './question-split';
 import { AI_OUTPUT_TRUNCATED, withModelOutputLimit } from './truncation';
+import { normalizeThinkingLevel } from './thinking-level';
 import type { ThinkingLevel } from './thinking-level';
 import type { ResolvedVendorConfig } from './vendor-presets';
 
@@ -24,7 +25,7 @@ export class OpenAIResponsesProvider extends BaseAIProvider {
         super();
         if (!apiKey) throw new Error('AI_AUTH_ERROR: OPENAI_RESPONSES_API_KEY is required');
         this.configuredModel = model;
-        this.thinkingLevel = thinkingLevel;
+        this.thinkingLevel = normalizeThinkingLevel(thinkingLevel);
         this.client = new OpenAI({ apiKey, baseURL: normalizeHttpBaseUrl(baseUrl) });
     }
 

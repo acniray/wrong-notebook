@@ -143,7 +143,10 @@ export class AnthropicProvider extends BaseAIProvider {
                 max_tokens: limit,
                 system: request.system,
                 messages: [{ role: 'user', content }],
-                ...(this.thinkingLevel ? { output_config: { effort: this.thinkingLevel } } : {}),
+                ...(this.thinkingLevel === 'none' && { thinking: { type: 'disabled' as const } }),
+                ...(this.thinkingLevel && this.thinkingLevel !== 'none' && this.thinkingLevel !== 'minimal' && {
+                    output_config: { effort: this.thinkingLevel },
+                }),
             }, { signal: request.signal }).withResponse();
             requestId = readRequestId(httpResponse.headers);
             // 兼容接口的推理模型会返回 thinking 块，只取正文

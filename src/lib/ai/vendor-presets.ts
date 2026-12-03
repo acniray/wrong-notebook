@@ -3,7 +3,7 @@
  * 本文件不依赖 Node 模块，前端设置界面也会引用。
  */
 
-import type { ThinkingLevel } from './thinking-level';
+import type { ThinkingLevelSetting } from './thinking-level';
 
 export interface VendorPreset {
     name: string;        // 中文界面的显示名称
@@ -167,7 +167,7 @@ export interface VendorConfig {
     baseUrl?: string;
     model?: string;
     /** 思考等级：按模型列表反馈的能力显示；空表示沿用服务端默认 */
-    thinkingLevel?: ThinkingLevel;
+    thinkingLevel?: ThinkingLevelSetting;
 }
 
 /** 按界面语言取渠道的显示名称 */

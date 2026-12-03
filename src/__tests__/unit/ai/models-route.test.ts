@@ -337,6 +337,28 @@ describe('POST /api/ai/models - OpenAI provider', () => {
         expect(body.models[1]).toMatchObject({ id: 'qwen-turbo', thinking: false });
     });
 
+    it('DeepSeek 模型列表返回低、高、最高档', async () => {
+        mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ data: [
+            { id: 'deepseek-flash', effort: { supported_levels: ['low', 'high', 'max'], default_level: 'high' } },
+            { id: 'deepseek-v4-pro', effort: { supported_levels: [] } },
+        ] }) });
+        const res = await POST(makeRequest({ provider: 'deepseek', apiKey: 'test-key' }));
+        expect((await res.json()).models).toEqual([
+            expect.objectContaining({ id: 'deepseek-flash', thinking: true, thinkingLevels: ['low', 'high', 'max'] }),
+            expect.objectContaining({ id: 'deepseek-v4-pro', thinking: false, thinkingLevels: [] }),
+        ]);
+    });
+
+    it('Azure 用资源端点和 API 版本获取模型反馈的档位', async () => {
+        mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ data: [
+            { id: 'gpt-6.1-sol', supported_reasoning_efforts: ['high', 'xhigh'] },
+        ] }) });
+        const res = await POST(makeRequest({ provider: 'azure', apiKey: 'test-key', baseUrl: 'https://resource.openai.azure.com', apiVersion: '2025-01-01' }));
+        expect(mockFetch).toHaveBeenCalledWith('https://resource.openai.azure.com/openai/models?api-version=2025-01-01',
+            expect.objectContaining({ headers: expect.objectContaining({ 'api-key': 'test-key' }) }));
+        expect((await res.json()).models[0]).toMatchObject({ id: 'gpt-6.1-sol', thinkingLevels: ['high', 'xhigh'] });
+    });
+
     it('OpenAI API 返回错误时应返回 200 和空模型列表', async () => {
         mockFetch.mockResolvedValueOnce({
             ok: false,
