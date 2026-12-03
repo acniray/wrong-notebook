@@ -66,13 +66,13 @@ export async function startMockAI() {
                     const chunks = [];
                     for await (const chunk of request) chunks.push(chunk);
                     const patch = JSON.parse(Buffer.concat(chunks).toString() || '{}');
-                    const state = cases.get(id) || { id, calls: [], inflight: 0, held: [], partial: false, gradeError: false, hold: false, masteryProbability: 30, failNext: 0, distinctAnalysis: false };
+                    const state = cases.get(id) || { id, calls: [], inflight: 0, held: [], previewWaiters: [], partial: false, gradeError: false, hold: false, holdPreview: false, masteryProbability: 30, failNext: 0, distinctAnalysis: false };
                     // 控制接口只更新声明的标量字段，保持内部集合及对象原型不受请求体影响。
-                    const allowed = new Set(['partial', 'gradeError', 'hold', 'masteryProbability', 'title', 'retry', 'failNext', 'distinctAnalysis']);
+                    const allowed = new Set(['partial', 'gradeError', 'hold', 'holdPreview', 'masteryProbability', 'title', 'retry', 'failNext', 'distinctAnalysis']);
                     if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).some((key) => !allowed.has(key))) {
                         return json(response, 400, { error: '不支持的场景控制字段' });
                     }
-                    if (['partial', 'gradeError', 'hold', 'distinctAnalysis'].some((key) => patch[key] !== undefined && typeof patch[key] !== 'boolean') ||
+                    if (['partial', 'gradeError', 'hold', 'holdPreview', 'distinctAnalysis'].some((key) => patch[key] !== undefined && typeof patch[key] !== 'boolean') ||
                         (patch.masteryProbability !== undefined && (!Number.isFinite(patch.masteryProbability) || patch.masteryProbability < 0 || patch.masteryProbability > 100)) ||
                         (patch.title !== undefined && (typeof patch.title !== 'string' || patch.title.length > 500)) ||
                         (patch.retry !== undefined && (!Number.isInteger(patch.retry) || patch.retry < 0)) ||
@@ -82,12 +82,14 @@ export async function startMockAI() {
                     if (patch.partial !== undefined) state.partial = patch.partial;
                     if (patch.gradeError !== undefined) state.gradeError = patch.gradeError;
                     if (patch.hold !== undefined) state.hold = patch.hold;
+                    if (patch.holdPreview !== undefined) state.holdPreview = patch.holdPreview;
                     if (patch.masteryProbability !== undefined) state.masteryProbability = patch.masteryProbability;
                     if (patch.title !== undefined) state.title = patch.title;
                     if (patch.retry !== undefined) state.retry = patch.retry;
                     if (patch.failNext !== undefined) state.failNext = patch.failNext;
                     if (patch.distinctAnalysis !== undefined) state.distinctAnalysis = patch.distinctAnalysis;
                     if (!state.hold) state.held.splice(0).forEach((release) => release());
+                    if (!state.holdPreview) state.previewWaiters.splice(0).forEach((release) => release());
                     cases.set(id, state);
                 }
                 const state = cases.get(id);
@@ -112,6 +114,7 @@ export async function startMockAI() {
             const system = typeof messages[0]?.content === 'string' ? messages[0].content : '';
             const image = messages.some((message) => Array.isArray(message.content) && message.content.some((part) => part.type === 'image_url'));
             const operation = system.includes('【分题输出协议】') ? 'split' : system.includes('【文字修正输出协议】') ? 'fix-text' : image ? 'analysis' : /"probability"/.test(system) ? 'mastery' : /"correct"/.test(system) ? 'grade' :
+                system.includes('<analysis_figure_svg>') ? 'analysis-figure' :
                 system.includes('【可选知识点】') ? 'tag-suggest' :
                 system.includes('<mistake_status>内容') && !system.includes('<question_text>内容') ? 'reanswer' :
                 /"gradeSemester"/.test(system) && !/question_text|"questionText"/.test(system) ? 'grade-recognition' : /question_text|"questionText"/.test(system) ? 'variant' : 'unknown';
@@ -150,11 +153,34 @@ export async function startMockAI() {
                 if (operation === 'reanswer') {
                     const user = JSON.parse(textOf(messages.filter((message) => message.role === 'user')) || '{}');
                     const question = String(user.data?.questionText || '');
+                    if (body.stream) {
+                        const id = `e2e-${state.id}-${state.calls.length}`;
+                        const model = 'e2e-mock-model';
+                        response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+                        const send = (value) => response.write(`data: ${JSON.stringify({ id, model, object: 'chat.completion.chunk', created: 0, ...value })}
+
+`);
+                        const append = (content) => send({ choices: [{ index: 0, delta: { content }, finish_reason: null }] });
+                        append(`<answer_text>E2E 答案：${question.slice(0, 12)}</answer_text><analysis>按题意逐步计算。
+
+`);
+                        if (state.holdPreview) await new Promise((resolve) => state.previewWaiters.push(resolve));
+                        append('把长度和宽度相乘。</analysis><knowledge_points>一元一次方程</knowledge_points>');
+                        send({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] });
+                        send({ choices: [], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
+                        return response.end('data: [DONE]\n\n');
+                    }
                     return json(response, 200, { id: `e2e-${state.id}-${state.calls.length}`, object: 'chat.completion', created: 0, model: 'e2e-mock-model',
                         choices: [{ index: 0, message: { role: 'assistant', content:
                             `<answer_text>E2E 答案：${question.slice(0, 12)}</answer_text><analysis>按题意逐步计算。</analysis><knowledge_points>一元一次方程</knowledge_points>` +
                             '<wrong_answer_text></wrong_answer_text><mistake_status>unknown</mistake_status><mistake_analysis></mistake_analysis>' +
                             '<subject>数学</subject><difficulty_stars>2</difficulty_stars><question_type>calculation</question_type><grade_semester>初二上</grade_semester>' }, finish_reason: 'stop' }],
+                        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
+                }
+                if (operation === 'analysis-figure') {
+                    const content = `<analysis_has_figure>true</analysis_has_figure><analysis_figure_svg>${FIGURE}</analysis_figure_svg>`;
+                    return json(response, 200, { id: `e2e-${state.id}-${state.calls.length}`, object: 'chat.completion', created: 0, model: 'e2e-mock-model',
+                        choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
                         usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
                 }
                 if (operation === 'tag-suggest') {

@@ -9,6 +9,7 @@ import { MiniMaxCodeProvider } from "./minimax-code-provider";
 import { isVendorProvider, VENDOR_PRESETS } from "./vendor-presets";
 import { createVendorProvider } from "./vendor-provider";
 import { limitModelConcurrency } from "./concurrency";
+import type { ModelQueueObserver } from "./concurrency";
 import { resolveProviderAssignment, routeRole } from "./routing";
 import type { AiRouteRole } from "./routing";
 import type { AiProviderId, AppConfig } from "../config/types";
@@ -49,13 +50,13 @@ const FALLBACK_ERROR_CODES = ['AI_QUOTA_EXCEEDED', 'AI_AUTH_ERROR', 'AI_PERMISSI
  * 每次补全的 token 用量交给 AI 账户实现记录；所有调用受同一模型的并发上限约束。
  * 未指定单独配置时按渠道分工选择识别/文本渠道，主渠道额度用完或凭据失效时改用备用渠道。
  */
-export async function getAIService(scope: AiCallScope): Promise<AIService> {
+export async function getAIService(scope: AiCallScope, observeQueue?: ModelQueueObserver): Promise<AIService> {
     const account = getAiAccountProvider();
     const override = await account.resolveConfig(scope);
     if (override) {
         const { service, key, provider } = createOverrideService(override);
         observe(service, account, scope, provider);
-        return limitModelConcurrency(service, key);
+        return limitModelConcurrency(service, key, observeQueue);
     }
     const config = getAppConfig();
     const vision = resolveProviderAssignment(config, 'vision');
@@ -64,9 +65,9 @@ export async function getAIService(scope: AiCallScope): Promise<AIService> {
     if (vision.primary === text.primary && !vision.fallback && !text.fallback) {
         const created = createProviderService(vision.primary);
         observe(created.service, account, scope, created.provider);
-        return limitModelConcurrency(created.service, created.key);
+        return limitModelConcurrency(created.service, created.key, observeQueue);
     }
-    return createRoutedService(account, scope, config);
+    return createRoutedService(account, scope, config, observeQueue);
 }
 
 /**
@@ -74,7 +75,7 @@ export async function getAIService(scope: AiCallScope): Promise<AIService> {
  * 主渠道返回额度不足、凭据失效等错误时改用备用渠道重试一次。
  * 渠道实例按需创建并缓存，同一模型仍受并发上限约束；用量记在实际使用的渠道名下。
  */
-function createRoutedService(account: AiAccountProvider, scope: AiCallScope, config: AppConfig): AIService {
+function createRoutedService(account: AiAccountProvider, scope: AiCallScope, config: AppConfig, observeQueue?: ModelQueueObserver): AIService {
     const channels = new Map<AiProviderId, AIService>();
 
     /** 取得某渠道的服务；首次使用时创建、挂上用量记录并按并发上限包装 */
@@ -83,7 +84,7 @@ function createRoutedService(account: AiAccountProvider, scope: AiCallScope, con
         if (cached) return cached;
         const created = createProviderService(providerId);
         observe(created.service, account, scope, created.provider);
-        const limited = limitModelConcurrency(created.service, created.key);
+        const limited = limitModelConcurrency(created.service, created.key, observeQueue);
         channels.set(providerId, limited);
         return limited;
     }

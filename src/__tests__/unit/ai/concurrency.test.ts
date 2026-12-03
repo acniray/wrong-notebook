@@ -45,6 +45,19 @@ describe('runWithModelConcurrency', () => {
         expect(getModelConcurrencyState('m1')).toEqual({ active: 0, waiting: 0 });
     });
 
+    it('只在实际排队和获得名额时报告状态', async () => {
+        mocks.config = { aiConcurrencyLimit: 1 };
+        const held = deferred();
+        const first = runWithModelConcurrency('progress', () => held.promise);
+        const observe = vi.fn();
+        const second = runWithModelConcurrency('progress', async () => '完成', observe);
+        expect(observe.mock.calls).toEqual([['queued']]);
+        held.resolve();
+        await first;
+        expect(await second).toBe('完成');
+        expect(observe.mock.calls).toEqual([['queued'], ['model']]);
+    });
+
     it('不同模型各自计数', async () => {
         const block = deferred();
         const a = [runWithModelConcurrency('a', () => block.promise), runWithModelConcurrency('a', () => block.promise)];

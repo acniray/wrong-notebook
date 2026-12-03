@@ -13,6 +13,7 @@ import { withRecoverableResponse } from "@/lib/recoverable-response";
 import { reanswerSchema } from "@/lib/schemas/error-items";
 import { trackReanswer } from "@/lib/telemetry/events";
 import { canWriteNotebook, resolveErrorItemRole, subjectAccessSelect } from "@/lib/notebook-access";
+import { getErrorMessage } from "@/lib/error-message";
 
 const logger = createLogger('api:error-items:reanswer');
 
@@ -72,37 +73,39 @@ async function handlePost(
             return taskAlreadyRunning(findRunningTask(user.id, target) ?? { id: '', kind: 'reanswer', startedAt: '', target });
         }
 
-        const limited = await consumeAiQuota(user, 'reanswer');
-        if (limited) {
-            handle.cancel();
-            return limited;
-        }
+        handle.setPhase('preparing');
+        return await runReservedTask(handle, async () => {
+            const limited = await consumeAiQuota(user, 'reanswer');
+            if (limited) {
+                handle.cancel();
+                return limited;
+            }
 
-        const customQuestionTypes = await getActiveCustomQuestionTypes(user.id);
-        const result = await runReservedTask(handle, async () =>
-            trackReanswer(async () => (await getAIService({ userId: user.id, kind: 'reanswer' })).reanswerQuestion(
-                questionText,
-                language,
-                subject,
-                image,
-                item.gradeSemester,
-                undefined,
-                { questionType: item.questionType, knowledgePoints: item.tags?.map((tag) => tag.name) ?? [], customQuestionTypes },
-            ))
-        );
-        if (!result.answerText.trim() && !result.analysis.trim()) {
-            return badRequest("EMPTY_ANSWER");
-        }
+            const customQuestionTypes = await getActiveCustomQuestionTypes(user.id);
+            const result = await trackReanswer(async () => {
+                const service = await getAIService({ userId: user.id, kind: 'reanswer' }, handle.setPhase);
+                return service.reanswerQuestion(questionText, language, subject, image, item.gradeSemester, undefined, {
+                    questionType: item.questionType,
+                    knowledgePoints: item.tags?.map((tag) => tag.name) ?? [],
+                    customQuestionTypes,
+                    onAnalysisPreview: handle.setAnalysisPreview,
+                    onReasoningDelta: handle.appendReasoning,
+                });
+            });
+            if (!result.answerText.trim() && !result.analysis.trim()) throw new Error('EMPTY_ANSWER');
 
-        const updated = await prisma.errorItem.update({
-            where: { id },
-            data: { answerText: result.answerText, analysis: result.analysis },
-            select: { answerText: true, analysis: true },
+            handle.setPhase('saving');
+            const updated = await prisma.errorItem.update({
+                where: { id },
+                data: { answerText: result.answerText, analysis: result.analysis },
+                select: { answerText: true, analysis: true },
+            });
+            logger.info({ errorItemId: id, hasImage: !!image, answerLength: updated.answerText?.length ?? 0, analysisLength: updated.analysis?.length ?? 0 }, 'Answer regenerated');
+            return NextResponse.json(updated);
         });
-        logger.info({ errorItemId: id, hasImage: !!image, answerLength: updated.answerText?.length ?? 0, analysisLength: updated.analysis?.length ?? 0 }, 'Answer regenerated');
-        return NextResponse.json(updated);
     } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        const message = getErrorMessage(error);
+        if (message === 'EMPTY_ANSWER') return badRequest(message);
         logger.error({ error: message }, 'Error regenerating answer');
         return internalError(message.startsWith('AI_') ? message.split(':')[0] : "Failed to regenerate answer");
     }

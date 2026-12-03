@@ -29,7 +29,8 @@ vi.mock('@/lib/ai-quota', () => ({ consumeAiQuota: mocks.consumeAiQuota }));
 
 import { POST as FIX } from '@/app/api/error-items/[id]/fix-latex/route';
 import { POST as REANSWER } from '@/app/api/error-items/[id]/reanswer/route';
-import { resetBackgroundTasksForTest } from '@/lib/background-tasks';
+import { listBackgroundTasks, resetBackgroundTasksForTest } from '@/lib/background-tasks';
+import type { AIService } from '@/lib/ai/types';
 
 const context = { params: Promise.resolve({ id: 'e1' }) };
 const fix = () => FIX(new Request('http://localhost', { method: 'POST' }), context);
@@ -117,7 +118,10 @@ describe('POST /api/error-items/:id/reanswer', () => {
             'data:image/png;base64,QUJD',
             '三年级上',
             undefined,
-            { questionType: 'calculation', knowledgePoints: ['加法'], customQuestionTypes: [] },
+            {
+                questionType: 'calculation', knowledgePoints: ['加法'], customQuestionTypes: [],
+                onAnalysisPreview: expect.any(Function), onReasoningDelta: expect.any(Function),
+            },
         );
         expect(mocks.errorItem.update).toHaveBeenCalledWith(expect.objectContaining({ data: { answerText: '$2$', analysis: '1 加 1 等于 2' } }));
         expect(await response.json()).toEqual({ answerText: '$2$', analysis: '1 加 1 等于 2' });
@@ -136,8 +140,44 @@ describe('POST /api/error-items/:id/reanswer', () => {
             undefined,
             '三年级上',
             undefined,
-            { questionType: null, knowledgePoints: [], customQuestionTypes: [] },
+            {
+                questionType: null, knowledgePoints: [], customQuestionTypes: [],
+                onAnalysisPreview: expect.any(Function), onReasoningDelta: expect.any(Function),
+            },
         );
+    });
+
+    it('展示推理状态和解析预览，并等答案写入后才完成任务', async () => {
+        mocks.errorItem.findUnique.mockResolvedValue(item);
+        const solution = { answerText: '2', analysis: '完整解法' };
+        let publishPreview!: () => void;
+        let finishModel!: (value: typeof solution) => void;
+        let save!: (value: typeof solution) => void;
+        mocks.reanswerQuestion.mockImplementationOnce((...args: Parameters<AIService['reanswerQuestion']>) => {
+            args[6]?.onReasoningDelta?.('先判断题型。');
+            args[6]?.onReasoningDelta?.('\n再选择方法。');
+            publishPreview = () => args[6]?.onAnalysisPreview?.('先列式。');
+            return new Promise((resolve) => { finishModel = resolve; });
+        });
+        mocks.errorItem.update.mockImplementationOnce(() => new Promise((resolve) => { save = resolve; }));
+
+        const first = reanswer();
+        await vi.waitFor(() => expect(listBackgroundTasks('user-1')[0]).toMatchObject({ phase: 'reasoning', reasoningPreview: '先判断题型。\n再选择方法。' }));
+        expect(listBackgroundTasks('user-1')[0]).not.toHaveProperty('analysisPreview');
+        publishPreview();
+        await vi.waitFor(() => expect(listBackgroundTasks('user-1')[0]).toMatchObject({ phase: 'writing', analysisPreview: '先列式。' }));
+        expect(mocks.errorItem.update).not.toHaveBeenCalled();
+
+        finishModel(solution);
+        await vi.waitFor(() => expect(listBackgroundTasks('user-1')[0]).toMatchObject({ phase: 'saving', status: 'running' }));
+        expect((await reanswer()).status).toBe(409);
+        expect(mocks.consumeAiQuota).toHaveBeenCalledTimes(1);
+
+        save(solution);
+        expect(await (await first).json()).toEqual(solution);
+        expect(listBackgroundTasks('user-1')[0]).toMatchObject({ status: 'succeeded' });
+        expect(listBackgroundTasks('user-1')[0]).not.toHaveProperty('analysisPreview');
+        expect(listBackgroundTasks('user-1')[0]).toHaveProperty('reasoningPreview', '先判断题型。\n再选择方法。');
     });
 
     it('题目为空或 AI 没有返回解答时不覆盖', async () => {
@@ -148,6 +188,7 @@ describe('POST /api/error-items/:id/reanswer', () => {
         mocks.reanswerQuestion.mockResolvedValue({ answerText: '', analysis: ' ' });
         expect((await (await reanswer()).json()).message).toBe('EMPTY_ANSWER');
         expect(mocks.errorItem.update).not.toHaveBeenCalled();
+        expect(listBackgroundTasks('user-1')[0]).toMatchObject({ status: 'failed', error: 'EMPTY_ANSWER' });
     });
 
     it('未登录或他人的题目不能重新解题', async () => {

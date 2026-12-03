@@ -67,6 +67,19 @@ describe('backgroundTaskStore', () => {
         expect(fetchMock).toHaveBeenCalledTimes(4);
     });
 
+    it('打开后台任务时通过同一接口每秒刷新，关闭后恢复默认间隔', async () => {
+        const store = await importStore();
+        fetchMock.mockImplementation(async () => tasksResponse([]));
+        const stop = store.watchProgress();
+        await store.refresh();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        stop();
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
     it('页面不可见时暂停轮询', async () => {
         const store = await importStore();
         Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });

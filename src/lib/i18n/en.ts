@@ -2294,6 +2294,16 @@ export const en = {
         reanswerItem: {
             button: "Regenerate full solution",
             running: "Generating solution…",
+            preview: "Explanation preview",
+            reasoningPreview: "Model reasoning",
+            phases: {
+                preparing: "Request received",
+                queued: "Waiting in the queue",
+                model: "Waiting for the model",
+                reasoning: "Model is reasoning",
+                writing: "Writing the explanation",
+                saving: "Saving the solution",
+            },
             confirm: "AI will regenerate the full answer and analysis and overwrite the current ones. Tags, wrong answer and mistake analysis are kept. Continue?",
             failed: "Failed to regenerate the solution, please try again later",
             noQuestionText: "The question text is empty, so no solution can be generated",

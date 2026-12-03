@@ -18,6 +18,58 @@ function card(page: Page, title: string | RegExp) {
     return page.locator('[data-slot="card"]').filter({ has: page.locator('[data-slot="card-title"]', { hasText: title }) });
 }
 
+test('在后台任务逐段查看解析，刷新后接回同一个重新解答任务', async ({ page, scenario }) => {
+    const item = await scenario.item();
+    await scenario.login(page);
+    await scenario.control({ hold: true, holdPreview: true });
+    await page.goto(`/error-items/${item.id}`);
+    const explanation = card(page, /^解析$/);
+    const answer = card(page, '参考答案');
+    const tasksButton = page.getByRole('button', { name: '后台任务', exact: true });
+    const panel = page.getByRole('dialog', { name: '后台任务' });
+    await answer.getByRole('button', { name: '重新生成完整解答' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: '确认', exact: true }).click();
+    await tasksButton.click();
+    await expect(panel.getByRole('status')).toContainText('等待模型返回');
+    await expect(panel.getByText(/用时 0:\d\d/)).toBeVisible();
+
+    await scenario.control({ hold: false });
+    const preview = panel.getByRole('region', { name: '解析预览' });
+    await expect(panel.getByRole('status')).toContainText('正在生成解析');
+    await expect(preview).toBeHidden();
+    await panel.getByText('解析预览', { exact: true }).click();
+    await expect(preview).toBeVisible();
+    await expect(preview).toContainText('按题意逐步计算。');
+    await expect(preview).not.toContainText('把长度和宽度相乘');
+    await expect(explanation).not.toContainText('解析预览');
+    await expect(answer).toContainText('35 平方厘米');
+
+    await page.reload();
+    await expect(answer.getByRole('button', { name: '生成解答中…' })).toBeDisabled();
+    await tasksButton.click();
+    await panel.getByText('解析预览', { exact: true }).click();
+    await expect(preview).toContainText('按题意逐步计算。');
+    await scenario.control({ holdPreview: false });
+    await expect(panel.getByRole('status')).toContainText('已完成');
+    await expect(preview).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(explanation).toContainText('把长度和宽度相乘');
+    await expect(answer).toContainText('E2E 答案');
+    expect((await scenario.model()).calls.filter((call) => call.operation === 'reanswer')).toHaveLength(1);
+});
+
+test('验收模型生成的解析配图会出现在解析卡片中', async ({ page, scenario }) => {
+    const item = await scenario.item();
+    await scenario.login(page);
+    await page.goto(`/error-items/${item.id}`);
+    const explanation = card(page, /^解析$/);
+    const response = page.waitForResponse((res) => res.url().endsWith(`/api/error-items/${item.id}/analysis-figure`) && res.request().method() === 'POST');
+    await explanation.getByRole('button', { name: '生成解析配图' }).click();
+    expect((await response).ok()).toBeTruthy();
+    await expect(explanation.getByRole('img', { name: '题目配图' })).toBeVisible();
+    expect((await scenario.model()).calls.filter((call) => call.operation === 'analysis-figure')).toHaveLength(1);
+});
+
 /** 在浏览器中解码保存的 JPEG，读取指定位置的像素颜色 */
 async function inspectJpeg(page: Page, dataUrl: string, points: Array<[number, number]>) {
     return page.evaluate(async ({ url, samples }) => {

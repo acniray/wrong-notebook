@@ -173,6 +173,40 @@ describe('后台事务持久化', () => {
         expect(listBackgroundTasks('u2')).toEqual([]);
     });
 
+    it('运行中的解析预览仅供所属用户查询，后台记录写盘时不包含预览', () => {
+        const task = startBackgroundTask({ userId: 'u1', kind: 'reanswer' });
+        task.setAnalysisPreview('正在写的段落');
+        expect(listBackgroundTasks('u1')[0]).toMatchObject({ phase: 'writing', analysisPreview: '正在写的段落' });
+        expect(listBackgroundTasks('u2')).toEqual([]);
+        flushBackgroundTasksForTest();
+        expect(JSON.parse(readFileSync(file, 'utf8'))[0]).not.toHaveProperty('analysisPreview');
+        task.fail(new Error('中断'));
+        expect(listBackgroundTasks('u1')[0]).not.toHaveProperty('analysisPreview');
+    });
+
+    it('推理原文仅供任务所属用户查看，限制内存用量并在任务结束五分钟后清除', () => {
+        const task = startBackgroundTask({ userId: 'u1', kind: 'reanswer' });
+        task.setPhase('model');
+        task.appendReasoning('旧内容' + '字'.repeat(24_000) + '最后一段');
+        const snapshot = listBackgroundTasks('u1')[0];
+        expect(snapshot.phase).toBe('reasoning');
+        expect(snapshot.reasoningPreview).toHaveLength(24_000);
+        expect(snapshot.reasoningPreview).toMatch(/^…\n字+最后一段$/);
+        expect(listBackgroundTasks('u2')).toEqual([]);
+        flushBackgroundTasksForTest();
+        expect(JSON.parse(readFileSync(file, 'utf8'))[0]).not.toHaveProperty('reasoningPreview');
+        vi.useFakeTimers();
+        try {
+            task.succeed();
+            task.appendReasoning('已结束');
+            expect(listBackgroundTasks('u1')[0].reasoningPreview).toBe(snapshot.reasoningPreview);
+            vi.advanceTimersByTime(5 * 60 * 1000);
+            expect(listBackgroundTasks('u1')[0]).not.toHaveProperty('reasoningPreview');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('清除已结束的事务后写盘，重启后不再出现', () => {
         startBackgroundTask({ userId: 'u1', kind: 'reanswer' }).succeed();
         clearFinishedBackgroundTasks('u1');

@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import type { ChatCompletion } from "openai/resources/chat/completions";
+import type { ChatCompletion, ChatCompletionChunk, ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import type { AIService, AIConfig } from "./types";
 import type { CompletionRequest } from './base-provider';
 import type { CompletionResult } from './completion';
@@ -12,6 +12,14 @@ import { normalizeThinkingLevel } from './thinking-level';
 import type { ThinkingLevel } from './thinking-level';
 
 const logger = createLogger('ai:openai');
+
+/** 兼容只支持整次返回的服务商，限于明确拒绝流式参数的响应。 */
+function rejectsStreaming(error: unknown): boolean {
+    if (!(error instanceof Error) || !('status' in error)) return false;
+    const mentionsStream = /\bstream(?:ing|_options)?\b/i.test(error.message);
+    const unsupported = /unsupported|not (?:supported|available|allowed|implemented)|unknown|unrecognized/i.test(error.message);
+    return (error.status === 400 || error.status === 422 || error.status === 501) && mentionsStream && unsupported;
+}
 
 export const DEFAULT_OPENAI_MODEL = 'gpt-6.1-sol';
 
@@ -116,7 +124,7 @@ export class OpenAIProvider extends BaseAIProvider implements AIService {
      * 配图重绘（figure）时图片放在文字前，其余任务图片放在文字后。
      */
     protected async complete(request: CompletionRequest): Promise<CompletionResult> {
-        const systemMessage = { role: "system", content: request.system };
+        const systemMessage = { role: "system" as const, content: request.system };
         let userContent: OpenAIUserContent = request.user;
 
         const requestImages = request.images?.length ? request.images : request.image ? [request.image] : [];
@@ -174,6 +182,15 @@ export class OpenAIProvider extends BaseAIProvider implements AIService {
             return this.toCompletionResult(text, response, longCatRequestId);
         }
 
+        if ((request.onTextDelta || request.onReasoningDelta) && !this.isLongCat) {
+            try {
+                return await this.completeStreaming(request, [systemMessage, { role: 'user', content: userContent }]);
+            } catch (error) {
+                if (!rejectsStreaming(error)) throw error;
+                logger.info({ model: this.configuredModel }, 'Channel rejected streaming options, requesting the complete response');
+            }
+        }
+
         let requestId: string | undefined;
         const response = await withModelOutputLimit(async (maxTokens) => {
             const { data, response: httpResponse } = await this.openai.chat.completions.create({
@@ -200,6 +217,46 @@ export class OpenAIProvider extends BaseAIProvider implements AIService {
         const text = response.choices?.[0]?.message?.content || "";
         if (!text) throw new Error("Empty response from AI");
         return this.toCompletionResult(text, response, requestId);
+    }
+
+    private async completeStreaming(request: CompletionRequest, messages: ChatCompletionMessageParam[]): Promise<CompletionResult> {
+        const { result } = await withModelOutputLimit(async (maxTokens) => {
+            const { data: stream, response } = await this.openai.chat.completions.create({
+                model: this.requestModel, messages, max_tokens: maxTokens,
+                stream: true, stream_options: { include_usage: true },
+            }, { signal: request.signal }).withResponse();
+            const requestId = readRequestId(response.headers);
+            // 一些兼容接口直接返回非流式 JSON，复用这次响应即可完成调用。
+            if (response.headers.get('content-type')?.includes('application/json')) {
+                const reply: ChatCompletion = await response.json();
+                const text = reply.choices?.[0]?.message?.content ?? '';
+                return { choices: reply.choices, result: this.toCompletionResult(text, reply, requestId) };
+            }
+
+            let text = '';
+            let finishReason: ChatCompletionChunk.Choice['finish_reason'] = null;
+            let model: string | undefined;
+            let usage: CompletionResult['usage'];
+            for await (const chunk of stream) {
+                model = chunk.model || model;
+                if (chunk.usage) usage = compactUsage(chunk.usage.prompt_tokens, chunk.usage.completion_tokens);
+                const choice = chunk.choices?.[0];
+                finishReason = choice?.finish_reason ?? finishReason;
+                const delta: (ChatCompletionChunk.Choice.Delta & { reasoning_content?: unknown; reasoning?: unknown }) | undefined = choice?.delta;
+                const reasoning = delta?.reasoning_content ?? delta?.reasoning;
+                if (typeof reasoning === 'string' && reasoning) request.onReasoningDelta?.(reasoning);
+                const content = delta?.content;
+                if (typeof content === 'string' && content) {
+                    text += content;
+                    request.onTextDelta?.(content);
+                }
+            }
+            if (request.signal?.aborted) throw request.signal.reason;
+            if (!finishReason) throw new Error('AI_RESPONSE_ERROR: 模型回复在结束前中断');
+            return { choices: [{ finish_reason: finishReason, message: { content: text } }], result: { text, usage, model, requestId } };
+        }, this.outputLimitModel);
+        if (!result.text.trim()) throw new Error('AI_RESPONSE_ERROR: 模型回复缺少正文');
+        return result;
     }
 
     /** 从 Chat Completions 响应取 token 用量和实际模型 */

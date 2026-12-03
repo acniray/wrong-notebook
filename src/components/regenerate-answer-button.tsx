@@ -37,10 +37,11 @@ export function RegenerateAnswerButton({ errorItemId, onDone, onReload }: Regene
         setRunning(true);
         initiatedHere.current = true;
         try {
-            const updated = await apiClient.post<{ answerText: string | null; analysis: string | null }>(
+            const request = apiClient.post<{ answerText: string | null; analysis: string | null }>(
                 `/api/error-items/${errorItemId}/reanswer`, { language }, { timeout: REANSWER_TIMEOUT_MS, recoverable: true }
             );
-            onDone(updated);
+            void refresh();
+            onDone(await request);
         } catch (error) {
             if (error instanceof ApiError && error.status === 409 && (error.data as { code?: string })?.code === "TASK_ALREADY_RUNNING") {
                 // 已有同 target 任务在运行：提示并进入等待（refresh 已把任务取到 store）
@@ -56,6 +57,7 @@ export function RegenerateAnswerButton({ errorItemId, onDone, onReload }: Regene
             }
         } finally {
             setRunning(false);
+            void refresh();
         }
     };
 
