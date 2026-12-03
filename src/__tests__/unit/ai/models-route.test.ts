@@ -349,6 +349,20 @@ describe('POST /api/ai/models - OpenAI provider', () => {
         ]);
     });
 
+    it('兼容网关的 supported_reasoning_levels 对象数组保留 ultra', async () => {
+        mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ data: [{
+            id: 'group/test-models',
+            reasoning: true,
+            reasoning_levels: ['low', 'high', 'max', 'ultra'],
+            supported_parameters: ['tools', 'tool_choice', 'reasoning'],
+            supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }, { effort: 'max' }, { effort: 'ultra' }],
+        }] }) });
+        const res = await POST(makeRequest({ apiKey: 'test-key' }));
+        expect((await res.json()).models[0]).toMatchObject({
+            id: 'group/test-models', thinking: true, thinkingLevels: ['low', 'high', 'max', 'ultra'],
+        });
+    });
+
     it('Azure 用资源端点和 API 版本获取模型反馈的档位', async () => {
         mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ data: [
             { id: 'gpt-6.1-sol', supported_reasoning_efforts: ['high', 'xhigh'] },

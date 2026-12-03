@@ -55,14 +55,12 @@ test('Admin can configure OpenAI settings with multi-instance support', async ({
 
     const effort = page.getByRole('combobox', { name: '思考等级' });
     await expect(effort).toHaveText('默认（未设置）');
-    await page.route('**/api/ai/models', (route) => route.fulfill({ json: { models: [
-        { id: modelName, name: modelName, thinking: true, thinkingLevels: ['low', 'high', 'max'] },
-    ] } }));
     await page.getByRole('button', { name: '刷新模型列表' }).click();
     await expect(page.locator('input[placeholder="gpt-6.1-sol"]')).toHaveCount(0);
     await effort.click();
     await expect(page.getByRole('option', { name: '中（平衡）' })).toHaveCount(0);
-    await page.getByRole('option', { name: '最高', exact: true }).click();
+    await expect(page.getByRole('option', { name: '最高', exact: true })).toBeVisible();
+    await page.getByRole('option', { name: '极致', exact: true }).click();
 
     // 7. Save Settings
     const savedResponse = page.waitForResponse((response) => response.url().endsWith('/api/settings') && response.request().method() === 'POST');
@@ -94,5 +92,5 @@ test('Admin can configure OpenAI settings with multi-instance support', async ({
     await expect(page.locator('input[placeholder="sk-..."]')).toHaveValue(apiKey);
     await expect(page.locator('input[placeholder="https://api.openai.com/v1"]')).toHaveValue(baseURL);
     await expect(page.locator('input[placeholder="gpt-6.1-sol"]')).toHaveValue(modelName);
-    await expect(effort).toHaveText('最高（已保存）');
+    await expect(effort).toHaveText('极致（已保存）');
 });

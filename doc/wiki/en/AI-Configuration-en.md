@@ -46,7 +46,7 @@ Local Ollama connects through the OpenAI-compatible API. Pull a vision-capable m
 
 ## Thinking level
 
-Choose a thinking level below the model field under **Settings → AI Provider**. When a provider lists specific levels, the selector uses that list. For example, a DeepSeek model that reports `low`, `high` and `max` offers Low, High and Max. Refreshing the model list updates the available levels while keeping the saved value. **Default (unset)** uses the provider's default behavior.
+Choose a thinking level below the model field under **Settings → AI Provider**. When a provider lists specific levels, the selector uses that list. For example, a DeepSeek model that reports `low`, `high` and `max` offers Low, High and Max. When an OpenAI-compatible gateway reports `ultra`, the selector offers Ultra. Refreshing the model list updates the available levels while keeping the saved value. **Default (unset)** uses the provider's default behavior.
 
 Each channel sends the level in its own format: OpenAI / Compatible, Azure and Responses use `reasoning_effort` / `reasoning.effort`; Anthropic uses `output_config.effort`; Gemini 2.5 uses `thinkingBudget`, and Gemini 3+ uses `thinkingLevel`. Connection tests and normal calls use the same level; thinking time and tokens count toward the provider's quota.
 

@@ -86,10 +86,10 @@ describe('OpenAI Provider 响应解析', () => {
             await expect(provider.generateSimilarQuestion('原题', [])).rejects.toThrow('AI_RESPONSE_ERROR');
         });
 
-        it.each(['high', 'max', 'xhigh'] as const)('按设置发送 reasoning_effort=%s，默认档不发送', async (thinkingLevel) => {
+        it.each(['high', 'max', 'xhigh', 'ultra'] as const)('按设置发送 reasoning_effort=%s，默认档不发送', async (thinkingLevel) => {
             const response = { choices: [{ finish_reason: 'stop', message: { content: '<question_text>Q</question_text><answer_text>A</answer_text><analysis>An</analysis><subject>数学</subject>' } }] };
             mockCompletionCreate.mockResolvedValue(response);
-            await new OpenAIProvider({ apiKey: 'test-key', model: 'deepseek-flash', thinkingLevel }).generateSimilarQuestion('原题', []);
+            await new OpenAIProvider({ apiKey: 'test-key', model: 'group/test-models', thinkingLevel }).generateSimilarQuestion('原题', []);
             expect(mockCompletionCreate.mock.calls[0][0].reasoning_effort).toBe(thinkingLevel);
 
             mockCompletionCreate.mockClear();

@@ -82,14 +82,14 @@ describe('OpenAI Responses API', () => {
         }));
     });
 
-    it('按设置发送 reasoning.effort，未设置时不发送', async () => {
-        mocks.getAppConfig.mockReturnValue({ aiProvider: 'openai-responses', 'openai-responses': { apiKey: 'test-key', thinkingLevel: 'high' } });
+    it.each(['high', 'ultra'] as const)('按设置发送 reasoning.effort=%s，未设置时不发送', async (thinkingLevel) => {
+        mocks.getAppConfig.mockReturnValue({ aiProvider: 'openai-responses', 'openai-responses': { apiKey: 'test-key', thinkingLevel } });
         mocks.fetch.mockResolvedValueOnce(providerResponse([tagResult]));
 
         const service = await getAIService(scope);
         await service.suggestKnowledgeTags({ questionText: '1+1=?', subject: '数学', allowedTags: ['加法'] });
 
-        expect(await requestAt(0).json()).toMatchObject({ reasoning: { effort: 'high' } });
+        expect(await requestAt(0).json()).toMatchObject({ reasoning: { effort: thinkingLevel } });
     });
 
     it('连接测试向自定义地址发送 Responses 图片请求，模型列表使用同一基础地址', async () => {

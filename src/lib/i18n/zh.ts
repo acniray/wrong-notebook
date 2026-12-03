@@ -1110,6 +1110,7 @@ export const zh = {
                     high: "高（更深入、更慢）",
                     xhigh: "超高",
                     max: "最高",
+                    ultra: "极致",
                 },
                 save: "保存 AI 设置",
                 instances: "配置实例",

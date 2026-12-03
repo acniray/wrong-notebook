@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import type { ChatCompletion } from "openai/resources/chat/completions";
+import type { ReasoningEffort } from "openai/resources/shared";
 import type { AIService, AIConfig } from "./types";
 import type { CompletionRequest } from './base-provider';
 import type { CompletionResult } from './completion';
@@ -154,7 +155,7 @@ export class OpenAIProvider extends BaseAIProvider implements AIService {
                         model: this.model,
                         messages: adaptedMessages,
                         max_tokens: maxTokens,
-                        ...(this.thinkingLevel ? { reasoning_effort: this.thinkingLevel } : {}),
+                        ...(this.thinkingLevel && { reasoning_effort: this.thinkingLevel }),
                     }),
                     signal: request.signal,
                 });
@@ -183,7 +184,8 @@ export class OpenAIProvider extends BaseAIProvider implements AIService {
                     { role: "user", content: userContent },
                 ],
                 max_tokens: maxTokens,
-                ...(this.thinkingLevel ? { reasoning_effort: this.thinkingLevel } : {}),
+                // 兼容网关可声明 SDK 类型尚未覆盖的 ultra，仍按原值发送。
+                ...(this.thinkingLevel && { reasoning_effort: this.thinkingLevel as ReasoningEffort }),
             }, { signal: request.signal }).withResponse();
             requestId = readRequestId(httpResponse.headers);
             return data;

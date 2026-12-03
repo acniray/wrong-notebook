@@ -8,6 +8,7 @@ describe('思考等级配置', () => {
         expect(normalizeThinkingLevel('high')).toBe('high');
         expect(normalizeThinkingLevel('xhigh')).toBe('xhigh');
         expect(normalizeThinkingLevel('max')).toBe('max');
+        expect(normalizeThinkingLevel('ultra')).toBe('ultra');
         expect(normalizeThinkingLevel('default')).toBeUndefined();
         expect(normalizeThinkingLevel('unlimited')).toBeUndefined();
         expect(normalizeThinkingLevel('')).toBeUndefined();
@@ -21,15 +22,34 @@ describe('模型思考能力', () => {
             .toEqual(['low', 'high', 'max']);
     });
 
+    it('兼容网关的 supported_reasoning_levels 对象数组保留 ultra', () => {
+        expect(reportedThinkingLevels({
+            id: 'group/test-models',
+            reasoning: true,
+            reasoning_levels: ['low', 'high', 'max', 'ultra'],
+            supported_parameters: ['tools', 'tool_choice', 'reasoning'],
+            supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }, { effort: 'max' }, { effort: 'ultra' }],
+        })).toEqual(['low', 'high', 'max', 'ultra']);
+    });
+
+    it('对象数组无法识别时回退到同档位的字符串数组', () => {
+        expect(reportedThinkingLevels({
+            id: 'group/test-models',
+            reasoning_levels: ['low', 'ultra'],
+            supported_reasoning_levels: [{ mode: 'adaptive' }],
+        })).toEqual(['low', 'ultra']);
+    });
+
     it('区分没有反馈等级与明确不提供等级', () => {
         expect(reportedThinkingLevels({ id: 'deepseek-v4-pro' })).toBeUndefined();
         expect(reportedThinkingLevels({ id: 'deepseek-v4-pro', effort: { supported_levels: [] } })).toEqual([]);
+        expect(reportedThinkingLevels({ id: 'custom-pro', reasoning_levels: ['unknown'] })).toEqual([]);
     });
 
     it('按协议过滤无法发送的档位', () => {
-        expect(supportedThinkingLevels('gemini', 'gemini-3-pro', ['minimal', 'low', 'max'])).toEqual(['minimal', 'low']);
-        expect(supportedThinkingLevels('anthropic', 'claude-opus', ['minimal', 'high', 'max'])).toEqual(['high', 'max']);
-        expect(supportedThinkingLevels('deepseek', 'deepseek-flash', ['high', 'max'])).toEqual(['high', 'max']);
+        expect(supportedThinkingLevels('gemini', 'gemini-3-pro', ['minimal', 'low', 'max', 'ultra'])).toEqual(['minimal', 'low']);
+        expect(supportedThinkingLevels('anthropic', 'claude-opus', ['minimal', 'high', 'max', 'ultra'])).toEqual(['high', 'max']);
+        expect(supportedThinkingLevels('deepseek', 'deepseek-flash', ['high', 'max', 'ultra'])).toEqual(['high', 'max', 'ultra']);
     });
     it('Gemini 模型列表的 thinking 字段优先于模型名推断', () => {
         expect(resolveThinkingCapability('gemini', 'gemini-2.0-flash', { id: 'gemini-2.0-flash', thinking: true })).toEqual({ supported: true, source: 'provider' });
@@ -84,5 +104,12 @@ describe('Gemini 思考参数', () => {
     it('Gemini 3 起改用 thinkingLevel', () => {
         expect(geminiThinkingConfig('gemini-3-pro', 'low')).toEqual({ thinkingLevel: 'low' });
         expect(geminiThinkingConfig('gemini-3.5-flash', 'high')).toEqual({ thinkingLevel: 'high' });
+    });
+
+    it('Gemini 不提供 xhigh、max、ultra', () => {
+        expect(geminiThinkingConfig('gemini-3-pro', 'xhigh')).toBeUndefined();
+        expect(geminiThinkingConfig('gemini-3-pro', 'max')).toBeUndefined();
+        expect(geminiThinkingConfig('gemini-3-pro', 'ultra')).toBeUndefined();
+        expect(geminiThinkingConfig('gemini-2.5-flash', 'ultra')).toBeUndefined();
     });
 });
