@@ -1,11 +1,17 @@
 package com.margrop.wrongnotebook;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
+import android.graphics.drawable.Icon;
+import android.hardware.usb.UsbDevice;
 import android.database.Cursor;
 import android.net.Uri;
 import android.net.http.SslError;
@@ -16,6 +22,7 @@ import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.util.Base64;
+import android.util.Log;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
@@ -45,6 +52,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -58,7 +66,11 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     private static final int REQUEST_FILE_CHOOSER = 1;
     private static final int REQUEST_SAVE_FILE = 2;
+    private static final int REQUEST_CAMERA_PERMISSION = 3;
     private static final String BRIDGE_NAME = "WrongNotebookAndroid";
+    private static final String KEY_CAMERA_SOURCE = "camera_source";
+    private static final String ACTION_CAMERA_SETTINGS = "com.margrop.wrongnotebook.CAMERA_SETTINGS";
+    private static final String CAMERA_SHORTCUT_ID = "camera-settings";
     private static final String KEY_SAVE_NAME = "pendingSaveName";
     private static final String KEY_SAVE_MIME = "pendingSaveMime";
 
@@ -81,6 +93,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private File cameraFile;
     private Uri cameraUri;
+    private String pendingUsbDeviceName;
     /** 原生「另存为」待写入的临时文件；文件保存在应用目录，对话框期间进程被回收也不丢 */
     private File pendingSaveFile;
     private String pendingSaveName;
@@ -146,6 +159,43 @@ public class MainActivity extends Activity {
         } else if (!restored) {
             webView.loadUrl(serverUrl);
         }
+        registerCameraSettingsShortcut();
+        handleCameraSettingsIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleCameraSettingsIntent(intent);
+    }
+
+    /** 长按桌面 App 图标即可更改默认相机，不依赖服务器网页更新。 */
+    private void registerCameraSettingsShortcut() {
+        if (Build.VERSION.SDK_INT < 25) return;
+        try {
+            ShortcutManager manager = getSystemService(ShortcutManager.class);
+            if (manager == null) return;
+            for (ShortcutInfo shortcut : manager.getDynamicShortcuts()) {
+                if (CAMERA_SHORTCUT_ID.equals(shortcut.getId())) return;
+            }
+            ShortcutInfo shortcut = new ShortcutInfo.Builder(this, CAMERA_SHORTCUT_ID)
+                    .setShortLabel(getString(R.string.camera_default))
+                    .setIcon(Icon.createWithResource(this, R.mipmap.ic_launcher))
+                    .setIntent(new Intent(this, MainActivity.class).setAction(ACTION_CAMERA_SETTINGS))
+                    .build();
+            manager.addDynamicShortcuts(Collections.singletonList(shortcut));
+        } catch (RuntimeException e) {
+            // 桌面启动器不支持快捷方式时，不影响 App 正常启动和拍照。
+            Log.w("MainActivity", "无法注册默认相机快捷方式", e);
+        }
+    }
+
+    private void handleCameraSettingsIntent(Intent intent) {
+        if (intent == null || !ACTION_CAMERA_SETTINGS.equals(intent.getAction()) || isFinishing()) return;
+        // 消费一次快捷方式动作，避免重建页面时重复弹窗。
+        intent.setAction(Intent.ACTION_MAIN);
+        showCameraChooser(UsbCameraDevices.list(this), false);
     }
 
     /**
@@ -454,9 +504,9 @@ public class MainActivity extends Activity {
 
     // ---------- 选择图片 / 拍照上传 ----------
 
-    private Intent createCameraIntent() {
+    private boolean prepareCameraOutput() {
         File dir = new File(getCacheDir(), "camera");
-        if (!dir.isDirectory() && !dir.mkdirs()) return null;
+        if (!dir.isDirectory() && !dir.mkdirs()) return false;
         File[] old = dir.listFiles();
         if (old != null) {
             for (File file : old) //noinspection ResultOfMethodCallIgnored
@@ -464,6 +514,10 @@ public class MainActivity extends Activity {
         }
         cameraFile = new File(dir, "photo-" + System.currentTimeMillis() + ".jpg");
         cameraUri = FileProvider.getUriForFile(this, getPackageName() + ".files", cameraFile);
+        return true;
+    }
+
+    private Intent createCameraIntent() {
         Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
         intent.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
         intent.setClipData(ClipData.newRawUri("", cameraUri));
@@ -503,9 +557,114 @@ public class MainActivity extends Activity {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 
+    /** 已保存的摄像头直接打开；没有 USB 设备时临时使用内置相机，不覆盖用户偏好。 */
+    private void chooseCamera() {
+        List<UsbDevice> devices = UsbCameraDevices.list(this);
+        if (devices.isEmpty()) {
+            requestCamera(null);
+            return;
+        }
+        String remembered = getPreferences(MODE_PRIVATE).getString(KEY_CAMERA_SOURCE, null);
+        // 保留原有偏好格式：null 表示尚未选择，空字符串表示用户明确选择了内置相机。
+        if ("".equals(remembered)) {
+            requestCamera(null);
+            return;
+        }
+        for (UsbDevice device : devices) {
+            if (UsbCameraDevices.key(device).equals(remembered)) {
+                requestCamera(device.getDeviceName());
+                return;
+            }
+        }
+        // 首次选择或原先的 USB 相机不存在但有其他 USB 相机时，才询问用户。
+        showCameraChooser(devices, true);
+    }
+
+    /** 拍照时选择并打开；从默认相机快捷方式进入时只保存偏好，不发起拍照。 */
+    private void showCameraChooser(List<UsbDevice> devices, boolean forCapture) {
+        String[] labels = new String[devices.size() + 1];
+        labels[0] = getString(R.string.camera_builtin);
+        String remembered = getPreferences(MODE_PRIVATE).getString(KEY_CAMERA_SOURCE, null);
+        int[] choice = {"".equals(remembered) ? 0 : -1};
+        for (int i = 0; i < devices.size(); i++) {
+            UsbDevice device = devices.get(i);
+            labels[i + 1] = getString(R.string.camera_usb_device, UsbCameraDevices.label(device));
+            if (choice[0] == -1 && UsbCameraDevices.key(device).equals(remembered)) choice[0] = i + 1;
+        }
+        if (choice[0] < 0 && forCapture) choice[0] = 0;
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle(forCapture ? R.string.camera_choose : R.string.camera_default)
+                .setSingleChoiceItems(labels, choice[0], (d, which) -> choice[0] = which)
+                .setPositiveButton(forCapture ? R.string.camera_open : android.R.string.ok, (d, which) -> {
+                    if (choice[0] < 0) return;
+                    UsbDevice selected = choice[0] == 0 ? null : devices.get(choice[0] - 1);
+                    getPreferences(MODE_PRIVATE).edit().putString(KEY_CAMERA_SOURCE,
+                            selected == null ? "" : UsbCameraDevices.key(selected)).apply();
+                    if (forCapture) requestCamera(selected == null ? null : selected.getDeviceName());
+                })
+                .setNegativeButton(R.string.cancel, (d, which) -> {
+                    if (forCapture) dismissCameraChooser();
+                })
+                .setOnCancelListener(d -> {
+                    if (forCapture) dismissCameraChooser();
+                });
+        if (!forCapture) {
+            builder.setNeutralButton(R.string.camera_clear_default, (d, which) ->
+                    getPreferences(MODE_PRIVATE).edit().remove(KEY_CAMERA_SOURCE).apply());
+        }
+        builder.show();
+    }
+
+    private void dismissCameraChooser() {
+        if (fileCallback != null) fileCallback.onReceiveValue(null);
+        fileCallback = null;
+    }
+
+    private void requestCamera(String usbDeviceName) {
+        pendingUsbDeviceName = usbDeviceName;
+        // Android 9+ 申请视频类 USB 设备权限需要 CAMERA；声明该权限后系统拍照 Intent 也需要授权。
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA_PERMISSION);
+        } else {
+            launchCamera();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_CAMERA_PERMISSION || fileCallback == null) return;
+        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            launchCamera();
+        } else {
+            pendingUsbDeviceName = null;
+            cancelChooser(R.string.camera_permission_denied);
+        }
+    }
+
+    private void launchCamera() {
+        String deviceName = pendingUsbDeviceName;
+        pendingUsbDeviceName = null;
+        if (!prepareCameraOutput()) {
+            cancelChooser(R.string.camera_unavailable);
+            return;
+        }
+        Intent camera = deviceName == null ? createCameraIntent()
+                : new Intent(this, UsbCameraActivity.class)
+                        .putExtra(UsbCameraActivity.EXTRA_DEVICE_NAME, deviceName)
+                        .putExtra(UsbCameraActivity.EXTRA_OUTPUT_PATH, cameraFile.getAbsolutePath());
+        try {
+            startActivityForResult(camera, REQUEST_FILE_CHOOSER);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            cameraFile = null;
+            cameraUri = null;
+            cancelChooser(R.string.camera_unavailable);
+        }
+    }
+
     /**
      * 网页的拍照、相册、从文件选择三个入口分别打开相机、照片选择器和文件选择器。
-     * 拍照只调用系统相机应用（ACTION_IMAGE_CAPTURE），不需要相机权限；相机不可用时提示改用相册或文件。
+     * 拍照支持系统相机及 USB UVC 相机，均返回原有文件选择回调。
      */
     private boolean openFileChooser(ValueCallback<Uri[]> callback, WebChromeClient.FileChooserParams params) {
         if (fileCallback != null) fileCallback.onReceiveValue(null);
@@ -518,18 +677,7 @@ public class MainActivity extends Activity {
         FileChooserMode.Mode mode = FileChooserMode.resolve(acceptTypes, params.isCaptureEnabled());
 
         if (mode == FileChooserMode.Mode.CAMERA) {
-            Intent camera = createCameraIntent();
-            if (camera == null) {
-                cancelChooser(R.string.camera_unavailable);
-                return true;
-            }
-            try {
-                startActivityForResult(camera, REQUEST_FILE_CHOOSER);
-            } catch (ActivityNotFoundException | SecurityException e) {
-                cameraFile = null;
-                cameraUri = null;
-                cancelChooser(R.string.camera_unavailable);
-            }
+            chooseCamera();
             return true;
         }
 
@@ -567,6 +715,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == REQUEST_FILE_CHOOSER) {
+            if (resultCode == UsbCameraActivity.RESULT_SWITCH_CAMERA && fileCallback != null
+                    && data != null && data.getBooleanExtra(UsbCameraActivity.EXTRA_SWITCH_CAMERA, false)) {
+                // 用户主动切换相机，保留本次网页文件回调，选择后继续拍照。
+                cameraFile = null;
+                cameraUri = null;
+                showCameraChooser(UsbCameraDevices.list(this), true);
+                return;
+            }
             if (fileCallback != null) fileCallback.onReceiveValue(parseChooserResult(resultCode, data));
             fileCallback = null;
             return;
