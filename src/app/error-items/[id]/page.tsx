@@ -169,13 +169,22 @@ export default function ErrorDetailPage() {
                     </div>
                 </div>
 
-                {/* 桌面双列：左侧题目与作答，右侧解析与错因，题目和解析同屏可见；移动端按自然阅读顺序堆叠 */}
+                {/* 桌面左栏放题目、作答和错因，右栏放解析与答案；移动端按卡片顺序堆叠。 */}
                 <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
                     <div className="min-w-0 space-y-6">
                         <QuestionCard item={item} educationStage={educationStage} saveFields={saveFields} onUpdate={updateItem} reload={reload} onEnlarge={setViewerImageUrl} />
                         <SubQuestionsCard item={item} saveFields={saveFields} />
 
                         <WrongAnswerCard item={item} saveFields={saveFields} onEnlarge={setViewerImageUrl} />
+                        <MarkdownFieldCard
+                            title={t.detail?.mistakeAnalysis || "Mistake Analysis"}
+                            value={item.mistakeAnalysis}
+                            onSave={(mistakeAnalysis) => saveFields({ mistakeAnalysis })}
+                            logLabel="mistake analysis"
+                            rows={8}
+                            editorLabel={t.editor?.mistakeAnalysis || "Mistake Cause Analysis"}
+                            emptyText={t.detail?.noMistakeAnalysis || "No mistake analysis yet."}
+                        />
                     </div>
 
                     <div className="min-w-0 space-y-6">
@@ -210,15 +219,6 @@ export default function ErrorDetailPage() {
                                 </div>
                             )}
                         </MarkdownFieldCard>
-                        <MarkdownFieldCard
-                            title={t.detail?.mistakeAnalysis || "Mistake Analysis"}
-                            value={item.mistakeAnalysis}
-                            onSave={(mistakeAnalysis) => saveFields({ mistakeAnalysis })}
-                            logLabel="mistake analysis"
-                            rows={8}
-                            editorLabel={t.editor?.mistakeAnalysis || "Mistake Cause Analysis"}
-                            emptyText={t.detail?.noMistakeAnalysis || "No mistake analysis yet."}
-                        />
                         <MasteryPanel errorItemId={item.id} onMasteryStatusChange={setMasteryStatus} />
                     </div>
                 </div>
