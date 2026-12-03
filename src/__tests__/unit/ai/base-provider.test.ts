@@ -375,6 +375,48 @@ describe('BaseAIProvider', () => {
         });
     });
 
+    describe('generateAnalysisFigure', () => {
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" data-analysis-panels=\' [{"anchor":"作高 AD","viewBox":[0,0,10,10]}] \'><line x1="1" y1="1" x2="5" y2="5"/></svg>';
+        const answer = (flag: string, body: string) => '<analysis_has_figure>' + flag + '</analysis_has_figure><analysis_figure_svg>' + body + '</analysis_figure_svg>';
+        it('使用 figure 任务并保留 SVG 分步元数据', async () => {
+            provider.completeText.mockResolvedValueOnce(answer('true', svg));
+            expect(await provider.generateAnalysisFigure('题目', '作高 AD')).toEqual({ hasFigure: true, figureSvg: svg });
+            expect(provider.completeText).toHaveBeenCalledWith(expect.objectContaining({ task: 'figure' }));
+        });
+        it.each(['', ' \n '])('明确无需配图且 SVG 标签为空时返回 null', async (body) => {
+            provider.completeText.mockResolvedValueOnce(answer('false', body));
+            expect(await provider.generateAnalysisFigure('题目', '解析')).toEqual({ hasFigure: false, figureSvg: null });
+        });
+        it.each([
+            '',
+            '<analysis_has_figure>false</analysis_has_figure>',
+            '<analysis_figure_svg></analysis_figure_svg>',
+            '<analysis_has_figure>false</analysis_has_figure><analysis_figure_svg>',
+            '<think>' + answer('false', '') + '</think>',
+            answer('maybe', svg),
+            answer('false', svg),
+            answer('true', ''),
+            answer('true', '<svg/>'),
+            answer('true', 'not svg'),
+        ])('异常响应拒绝清空配图：%s', async (text) => {
+            provider.completeText.mockResolvedValueOnce(text);
+            await expect(provider.generateAnalysisFigure('题目', '解析')).rejects.toThrow('AI_RESPONSE_ERROR');
+        });
+        it('SVG XML 语法错误时复用修复流程，成功后保留图解', async () => {
+            const invalid = svg.replace('</svg>', '<g></svg>');
+            provider.completeText.mockResolvedValueOnce(answer('true', invalid)).mockResolvedValueOnce('<figure_svg>' + svg + '</figure_svg>');
+            expect(await provider.generateAnalysisFigure('题目', '解析')).toEqual({ hasFigure: true, figureSvg: svg });
+            expect(provider.completeText).toHaveBeenCalledTimes(2);
+        });
+        it('SVG 修复失败时抛出 AI 响应错误', async () => {
+            const invalid = svg.replace('</svg>', '<g></svg>');
+            provider.completeText.mockResolvedValueOnce(answer('true', invalid)).mockResolvedValueOnce('<figure_svg>' + invalid + '</figure_svg>');
+            await expect(provider.generateAnalysisFigure('题目', '解析')).rejects.toThrow('AI_RESPONSE_ERROR');
+            provider.completeText.mockResolvedValueOnce(answer('true', invalid)).mockRejectedValueOnce(new Error('AI_TIMEOUT_ERROR'));
+            await expect(provider.generateAnalysisFigure('题目', '解析')).rejects.toThrow('AI_RESPONSE_ERROR');
+        });
+    });
+
     describe('fixLatex', () => {
         it('task 为 latex-fix', async () => {
             await provider.fixLatex({ answerText: { text: '$x$', issues: [] } });

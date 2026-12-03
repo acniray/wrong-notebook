@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     user: { findUnique: vi.fn() },
-    errorItem: { findUnique: vi.fn(), update: vi.fn() },
+    errorItem: { findUnique: vi.fn(), updateMany: vi.fn() },
     generateAnalysisFigure: vi.fn(),
     consumeAiQuota: vi.fn(),
     session: { user: { email: 'user@example.com' }, expires: '2099-01-01' } as { user: { email: string }; expires: string } | null,
@@ -36,8 +36,9 @@ describe('POST /api/error-items/:id/analysis-figure', () => {
             questionText: '如图，求三角形面积',
             analysis: '作高 AD，面积为底乘高的一半',
             figureSvg: null,
+            analysisFigureSvg: svg,
         });
-        mocks.errorItem.update.mockImplementation(async ({ data }) => data);
+        mocks.errorItem.updateMany.mockResolvedValue({ count: 1 });
         mocks.consumeAiQuota.mockResolvedValue(null);
         resetBackgroundTasksForTest();
     });
@@ -51,13 +52,13 @@ describe('POST /api/error-items/:id/analysis-figure', () => {
         expect(mocks.generateAnalysisFigure).toHaveBeenCalledWith('如图，求三角形面积', '作高 AD，面积为底乘高的一半', null);
         // 用量记在发起操作的用户名下
         expect(getAIService).toHaveBeenCalledWith({ userId: 'user-1', kind: 'figure' });
-        expect(mocks.errorItem.update).toHaveBeenCalledWith(expect.objectContaining({ data: { analysisFigureSvg: svg } }));
+        expect(mocks.errorItem.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { analysisFigureSvg: svg } }));
         expect(await response.json()).toEqual({ analysisFigureSvg: svg });
     });
 
     it('已有题目配图时作为绘制基础传入', async () => {
         mocks.errorItem.findUnique.mockResolvedValue({
-            userId: 'user-1', shortId: 'AbC234', questionText: '题目', analysis: '解析', figureSvg: svg,
+            userId: 'user-1', shortId: 'AbC234', questionText: '题目', analysis: '解析', figureSvg: svg, analysisFigureSvg: null,
         });
         mocks.generateAnalysisFigure.mockResolvedValue({ hasFigure: true, figureSvg: svg });
 
@@ -72,7 +73,7 @@ describe('POST /api/error-items/:id/analysis-figure', () => {
         const response = await call();
 
         expect(response.status).toBe(200);
-        expect(mocks.errorItem.update).toHaveBeenCalledWith(expect.objectContaining({ data: { analysisFigureSvg: null } }));
+        expect(mocks.errorItem.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { analysisFigureSvg: null } }));
         expect(await response.json()).toEqual({ analysisFigureSvg: null });
     });
 
@@ -90,8 +91,54 @@ describe('POST /api/error-items/:id/analysis-figure', () => {
         expect((await noAnalysis.json()).message).toBe('NO_ANALYSIS');
 
         expect(mocks.generateAnalysisFigure).not.toHaveBeenCalled();
-        expect(mocks.errorItem.update).not.toHaveBeenCalled();
+        expect(mocks.errorItem.updateMany).not.toHaveBeenCalled();
         expect(mocks.consumeAiQuota).not.toHaveBeenCalled();
+    });
+
+    it.each(['questionText', 'analysis', 'figureSvg', 'analysisFigureSvg'] as const)('生成期间 %s 变化时拒绝保存旧图解', async (field) => {
+        const snapshot = { id: 'e1', userId: 'user-1', shortId: 'AbC234', questionText: '如图，求三角形面积', analysis: '作高 AD，面积为底乘高的一半', figureSvg: null, analysisFigureSvg: svg };
+        let current = { ...snapshot };
+        mocks.errorItem.findUnique.mockResolvedValue({ ...snapshot });
+        const { promise, resolve } = Promise.withResolvers<{ hasFigure: boolean; figureSvg: string | null }>();
+        mocks.generateAnalysisFigure.mockReturnValue(promise);
+        mocks.errorItem.updateMany.mockImplementationOnce(async ({ where, data }) => {
+            const matches = Object.entries(where).every(([key, value]) => current[key as keyof typeof current] === value);
+            if (matches) current = { ...current, ...data };
+            return { count: matches ? 1 : 0 };
+        });
+        const pending = call();
+        await vi.waitFor(() => expect(mocks.generateAnalysisFigure).toHaveBeenCalledTimes(1));
+        // 模拟生成期间另一写入；配图变化也必须参与 CAS。
+        current = { ...current, [field]: 'changed' };
+        resolve({ hasFigure: false, figureSvg: null });
+        const response = await pending;
+        expect(response.status).toBe(409);
+        expect((await response.json()).message).toBe('ANALYSIS_CHANGED');
+        const where = { id: snapshot.id, userId: snapshot.userId, questionText: snapshot.questionText, analysis: snapshot.analysis, figureSvg: snapshot.figureSvg, analysisFigureSvg: snapshot.analysisFigureSvg };
+        expect(mocks.errorItem.updateMany).toHaveBeenCalledWith({ where, data: { analysisFigureSvg: null } });
+        expect(current[field]).toBe('changed');
+        expect(current.analysisFigureSvg).toBe(field === 'analysisFigureSvg' ? 'changed' : svg);
+    });
+
+    it.each([
+        { hasFigure: true, figureSvg: null },
+        { hasFigure: true, figureSvg: '   ' },
+        { hasFigure: false, figureSvg: svg },
+        { hasFigure: undefined, figureSvg: null },
+    ])('拒绝不一致的 AI 结果 %j，不写库', async (result) => {
+        mocks.generateAnalysisFigure.mockResolvedValue(result);
+        const response = await call();
+        expect(response.status).toBe(500);
+        expect((await response.json()).message).toBe('AI_RESPONSE_ERROR');
+        expect(mocks.errorItem.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('AI 响应或 SVG 修复失败时不写库', async () => {
+        mocks.generateAnalysisFigure.mockRejectedValue(new Error('AI_RESPONSE_ERROR'));
+        const response = await call();
+        expect(response.status).toBe(500);
+        expect((await response.json()).message).toBe('AI_RESPONSE_ERROR');
+        expect(mocks.errorItem.updateMany).not.toHaveBeenCalled();
     });
 
     it('AI 错误码透传给前端', async () => {

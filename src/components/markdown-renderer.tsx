@@ -5,6 +5,9 @@ import remarkGfm from 'remark-gfm';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 import { prepareMarkdownMath } from '@/lib/markdown-math';
+import { splitAnalysisFigure } from '@/lib/analysis-figure-panels';
+import { remarkAnalysisFigures } from '@/lib/remark-analysis-figure';
+import { QuestionFigure } from '@/components/question-figure';
 
 /** 由下划线组成的分隔线（如 ____）：题目中的作答横线，而非 --- / *** 分隔线 */
 function isWritingLine(source: string): boolean {
@@ -14,18 +17,26 @@ function isWritingLine(source: string): boolean {
 interface MarkdownRendererProps {
     content?: string | null;
     className?: string;
+    analysisFigureSvg?: string | null;
+    onFigureEnlarge?: (src: string) => void;
 }
 
-export function MarkdownRenderer({ content, className = '' }: MarkdownRendererProps) {
+export function MarkdownRenderer({ content, className = '', analysisFigureSvg, onFigureEnlarge }: MarkdownRendererProps) {
     // 公式片段先保护起来，只整理公式以外的文字（见 markdown-math.ts）
     const processedContent = prepareMarkdownMath(content);
+    const panels = splitAnalysisFigure(analysisFigureSvg);
 
     return (
         <div className={`markdown-content overflow-x-auto min-w-0 ${className}`}>
             <ReactMarkdown
-                remarkPlugins={[remarkMath, remarkGfm]}
+                remarkPlugins={[remarkMath, remarkGfm, [remarkAnalysisFigures, { content: processedContent, panels }]]}
                 rehypePlugins={[rehypeKatex]}
                 components={{
+                    figure: ({ node, ...props }) => {
+                        const index = node?.properties?.dataAnalysisPanel;
+                        const panel = typeof index === 'number' ? panels[index] : undefined;
+                        return panel ? <QuestionFigure svg={panel.svg} analysis onEnlarge={onFigureEnlarge} /> : <figure {...props} />;
+                    },
                     // 自定义样式
                     h1: ({ node, ...props }) => <h1 className="text-2xl font-bold mt-6 mb-4" {...props} />,
                     h2: ({ node, ...props }) => <h2 className="text-xl font-bold mt-5 mb-3" {...props} />,

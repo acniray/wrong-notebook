@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAIService } from "@/lib/ai";
-import { notFound, badRequest, internalError, taskAlreadyRunning } from "@/lib/api-errors";
+import { notFound, badRequest, conflict, internalError, taskAlreadyRunning } from "@/lib/api-errors";
 import { withUser } from "@/lib/api-handler";
 import type { AuthenticatedContext } from "@/lib/api-handler";
 import { createLogger } from "@/lib/logger";
@@ -29,7 +29,7 @@ async function handlePost(
     try {
         const item = await prisma.errorItem.findUnique({
             where: { id },
-            select: { ...errorItemAccessSelect(user.id), shortId: true, questionText: true, analysis: true, figureSvg: true },
+            select: { ...errorItemAccessSelect(user.id), shortId: true, questionText: true, analysis: true, figureSvg: true, analysisFigureSvg: true },
         });
         if (!item || !canWriteNotebook(resolveErrorItemRole(user.id, item))) {
             return notFound("Item not found");
@@ -60,17 +60,25 @@ async function handlePost(
         const updated = await runReservedTask(handle, async () => {
             const ai = await getAIService({ userId: user.id, kind: 'figure' });
             const figure = await ai.generateAnalysisFigure(item.questionText ?? '', item.analysis ?? '', item.figureSvg);
-            return prisma.errorItem.update({
-                where: { id },
+            // 服务商返回异常（含 true/false 与 SVG 不一致）时不得覆盖已有配图。
+            if (!((figure.hasFigure === true && typeof figure.figureSvg === 'string' && figure.figureSvg.trim()) ||
+                (figure.hasFigure === false && figure.figureSvg === null))) {
+                throw new Error('AI_RESPONSE_ERROR');
+            }
+            // 模型运行期间可能重新解答、编辑题干、重绘原图或修改已有解析配图。
+            const saved = await serializeWrite(() => prisma.errorItem.updateMany({
+                where: { id, userId: user.id, questionText: item.questionText, analysis: item.analysis, figureSvg: item.figureSvg, analysisFigureSvg: item.analysisFigureSvg },
                 data: { analysisFigureSvg: figure.figureSvg },
-                select: { analysisFigureSvg: true },
-            });
+            }));
+            if (!saved.count) throw new Error('ANALYSIS_CHANGED');
+            return { analysisFigureSvg: figure.figureSvg };
         });
 
         logger.info({ errorItemId: id, svgLength: updated.analysisFigureSvg?.length ?? 0 }, 'Analysis figure generated');
         return NextResponse.json(updated);
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
+        if (message === 'ANALYSIS_CHANGED') return conflict(message);
         logger.error({ error: message }, 'Error generating analysis figure');
         // AI 错误码交给前端映射为提示文案
         return internalError(message.startsWith('AI_') ? message.split(':')[0] : "Failed to generate analysis figure");

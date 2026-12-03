@@ -17,7 +17,6 @@ import { FixLatexButton } from "@/components/fix-latex-button";
 import { GenerateAnalysisFigureButton } from "@/components/generate-analysis-figure-button";
 import { MasteryPanel } from "@/components/mastery-panel";
 import { MasteryStatusBadge } from "@/components/mastery-status-badge";
-import { QuestionFigure } from "@/components/question-figure";
 import { RegenerateAnswerButton } from "@/components/regenerate-answer-button";
 import { ShortIdBadge } from "@/components/short-id-badge";
 import { SvgAnimationExplainer } from "@/components/svg-animation-explainer";
@@ -140,7 +139,7 @@ export default function ErrorDetailPage() {
 
     return (
         <main className="min-h-screen">
-            <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 md:px-8 md:py-8">
+            <div className="mx-auto max-w-[1536px] space-y-6 px-4 py-6 md:px-8 md:py-8">
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                         <Link href={item.subjectId ? `/notebooks/${item.subjectId}` : "/notebooks"}>
@@ -171,11 +170,29 @@ export default function ErrorDetailPage() {
                 </div>
 
                 {/* 桌面双列：左侧题目与作答，右侧解析与错因，题目和解析同屏可见；移动端按自然阅读顺序堆叠 */}
-                <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-                    <div className="space-y-6">
+                <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+                    <div className="min-w-0 space-y-6">
                         <QuestionCard item={item} educationStage={educationStage} saveFields={saveFields} onUpdate={updateItem} reload={reload} onEnlarge={setViewerImageUrl} />
                         <SubQuestionsCard item={item} saveFields={saveFields} />
 
+                        <WrongAnswerCard item={item} saveFields={saveFields} onEnlarge={setViewerImageUrl} />
+                    </div>
+
+                    <div className="min-w-0 space-y-6">
+                        <MarkdownFieldCard
+                            title={t.detail.analysis}
+                            value={item.analysis}
+                            onSave={(analysis) => saveFields({ analysis })}
+                            logLabel="analysis"
+                            rows={12}
+                            placeholder="Enter analysis..."
+                            analysisFigureSvg={item.analysisFigureSvg}
+                            onFigureEnlarge={setViewerImageUrl}
+                            headerActions={<>
+                                <GenerateAnalysisFigureButton errorItemId={item.id} onDone={(analysisFigureSvg) => updateItem({ analysisFigureSvg })} onReload={reload} />
+                                <RegenerateAnswerButton errorItemId={item.id} onDone={() => { void reload(); }} onReload={reload} />
+                            </>}
+                        />
                         <MarkdownFieldCard
                             title={t.detail.correctAnswer}
                             value={item.answerText}
@@ -186,30 +203,10 @@ export default function ErrorDetailPage() {
                             cardClassName="border-primary/20"
                             titleClassName="text-primary"
                             contentClassName="font-semibold"
-                            headerActions={<RegenerateAnswerButton errorItemId={item.id} onDone={(updated) => updateItem({ answerText: updated.answerText ?? "", analysis: updated.analysis ?? "" })} onReload={reload} />}
                         >
                             {item.referenceImageUrl && (
                                 <div className="pt-3">
                                     <ToggleImage src={item.referenceImageUrl} alt={t.detail.referenceImageAlt} showLabel={t.detail.viewImage} hideLabel={t.detail.hideImage} visible={showReferenceImage} onVisibleChange={setShowReferenceImage} onEnlarge={setViewerImageUrl} />
-                                </div>
-                            )}
-                        </MarkdownFieldCard>
-                        <WrongAnswerCard item={item} saveFields={saveFields} onEnlarge={setViewerImageUrl} />
-                    </div>
-
-                    <div className="space-y-6">
-                        <MarkdownFieldCard
-                            title={t.detail.analysis}
-                            value={item.analysis}
-                            onSave={(analysis) => saveFields({ analysis })}
-                            logLabel="analysis"
-                            rows={12}
-                            placeholder="Enter analysis..."
-                            headerActions={<GenerateAnalysisFigureButton errorItemId={item.id} onDone={(analysisFigureSvg) => updateItem({ analysisFigureSvg })} onReload={reload} />}
-                        >
-                            {item.analysisFigureSvg && (
-                                <div className="pt-3">
-                                    <QuestionFigure svg={item.analysisFigureSvg} />
                                 </div>
                             )}
                         </MarkdownFieldCard>
