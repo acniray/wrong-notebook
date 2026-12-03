@@ -46,7 +46,7 @@ OpenAI 兼容服务的 Base URL 应包含其要求的 API 路径；Anthropic 兼
 
 ## 思考等级
 
-推理模型可在「设置 → AI 设置」的模型字段下方选择思考等级。服务商返回明确档位时按列表显示，例如 DeepSeek 返回 `low`、`high`、`max` 时提供「低」「高」「最高」。刷新模型列表会更新可选项，已保存的等级会继续显示，「默认（未设置）」沿用服务商默认行为。
+推理模型可在「设置 → AI 设置」的模型字段下方选择思考等级。服务商返回明确档位时按列表显示，例如 DeepSeek 返回 `low`、`high`、`max` 时提供「低」「高」「最高」。OpenAI 兼容网关返回 `ultra` 时，列表提供「极致」。刷新模型列表会更新可选项，已保存的等级会继续显示，「默认（未设置）」沿用服务商默认行为。
 
 各渠道按自己的接口格式发送：OpenAI / Compatible、Azure 与 Responses 使用 `reasoning_effort` / `reasoning.effort`，Anthropic 使用 `output_config.effort`，Gemini 2.5 使用 `thinkingBudget`，Gemini 3 起使用 `thinkingLevel`。连接测试与正常调用使用同一档位；思考耗时与 token 计入服务商额度。
 

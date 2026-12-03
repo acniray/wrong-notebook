@@ -4,7 +4,7 @@
  */
 import type { AiProviderId } from '../config/types';
 
-export const THINKING_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+export const THINKING_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const;
 export type ThinkingLevel = typeof THINKING_LEVELS[number];
 export const THINKING_LEVEL_SETTINGS = ['default', ...THINKING_LEVELS] as const;
 export type ThinkingLevelSetting = typeof THINKING_LEVEL_SETTINGS[number];
@@ -16,11 +16,17 @@ export function normalizeThinkingLevel(value: unknown): ThinkingLevel | undefine
     return THINKING_LEVELS.find(level => level === value);
 }
 
-/** 模型列表的等级数组一般按服务商推荐顺序排列。 */
+/** 模型列表按服务商顺序给出档位，兼容网关也可用 { effort: "low" } 表示。 */
 function parseThinkingLevels(value: unknown): ThinkingLevel[] | undefined {
     if (!Array.isArray(value)) return undefined;
-    const levels = value.map((entry: unknown) => normalizeThinkingLevel(typeof entry === 'string' ? entry.toLowerCase() : undefined));
-    return [...new Set(levels.filter(level => level !== undefined))];
+    const levels = value.map((entry: unknown) => {
+        const raw = entry && typeof entry === 'object' && 'effort' in entry ? entry.effort : entry;
+        return normalizeThinkingLevel(typeof raw === 'string' ? raw.trim().toLowerCase() : undefined);
+    });
+    const unique = [...new Set(levels.filter(level => level !== undefined))];
+    // 非空数组但没有任何已知档位（例如无法识别的嵌套结构）时继续尝试其他字段
+    if (value.length > 0 && unique.length === 0) return undefined;
+    return unique;
 }
 
 interface EffortMetadata {
@@ -59,7 +65,7 @@ export function reportedThinkingLevels(entry: RawModelEntry): ThinkingLevel[] | 
         const levels = parseThinkingLevels(candidate);
         if (levels !== undefined) return levels;
     }
-    return undefined;
+    return candidates.some(Array.isArray) ? [] : undefined;
 }
 
 /** 只提供当前请求协议可以编码的档位。 */
@@ -69,7 +75,8 @@ export function supportedThinkingLevels(provider: AiProviderId, model: string, l
         return levels.filter(level => level === 'low' || level === 'medium' || level === 'high'
             || (usesLevels ? level === 'minimal' : level === 'none'));
     }
-    if (provider === 'anthropic') return levels.filter(level => level !== 'minimal');
+    // Anthropic 的 effort 不含 minimal/ultra
+    if (provider === 'anthropic') return levels.filter(level => level !== 'minimal' && level !== 'ultra');
     return levels;
 }
 
@@ -151,7 +158,7 @@ export function resolveThinkingCapability(
 
 /** Gemini 2.5 按 token 预算发送思考等级；Gemini 3 起改用 thinkingLevel 字符串。 */
 export function geminiThinkingConfig(model: string, level: ThinkingLevel): { thinkingLevel: BasicThinkingLevel | 'minimal' } | { thinkingBudget: number } | undefined {
-    if (level === 'max' || level === 'xhigh') return undefined;
+    if (level === 'max' || level === 'xhigh' || level === 'ultra') return undefined;
     if (isGeminiThinkingLevelModel(model)) return level === 'none' ? undefined : { thinkingLevel: level };
     if (level === 'none') return { thinkingBudget: 0 };
     if (level === 'minimal') return undefined;

@@ -21,7 +21,7 @@ const thinkingLevelSchema = z.enum(THINKING_LEVEL_SETTINGS);
 const minimaxCodeSchema = z.object({
     model: z.string().trim().max(100).optional(),
     autoCheckin: z.boolean().optional(),
-    thinkingLevel: thinkingLevelSchema.optional(),
+    thinkingLevel: thinkingLevelSchema.refine(level => level !== 'ultra').optional(),
 });
 
 const openaiResponsesSchema = z.object({
@@ -117,7 +117,8 @@ async function handlePost(req: Request) {
         const channels = ['gemini', 'azure', 'anthropic', ...VENDOR_PROVIDER_IDS];
         for (const id of channels) {
             const level = body[id]?.thinkingLevel;
-            if (level !== undefined && !thinkingLevelSchema.safeParse(level).success) {
+            if (level !== undefined && (!thinkingLevelSchema.safeParse(level).success ||
+                (level === 'ultra' && (id === 'gemini' || id === 'anthropic')))) {
                 return badRequest('INVALID_AI_THINKING_LEVEL');
             }
         }

@@ -2,6 +2,7 @@ import 'server-only';
 
 import OpenAI from 'openai';
 import type { ResponseInputContent } from 'openai/resources/responses/responses';
+import type { ReasoningEffort } from 'openai/resources/shared';
 import { normalizeHttpBaseUrl } from '../utils';
 import { BaseAIProvider } from './base-provider';
 import type { CompletionRequest } from './base-provider';
@@ -51,7 +52,8 @@ export class OpenAIResponsesProvider extends BaseAIProvider {
                 input: [{ role: 'user', content }],
                 max_output_tokens: maxTokens,
                 store: false,
-                ...(this.thinkingLevel ? { reasoning: { effort: this.thinkingLevel } } : {}),
+                // 兼容网关可声明 SDK 类型尚未覆盖的 ultra，仍按原值发送。
+                ...(this.thinkingLevel && { reasoning: { effort: this.thinkingLevel as ReasoningEffort } }),
             }, { signal: request.signal }).withResponse();
 
             // HTTP 成功时仍要检查生成状态；输出用尽且已有正文时沿用现有的部分解析逻辑。

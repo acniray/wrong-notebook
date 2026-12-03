@@ -82,6 +82,12 @@ describe('Gemini Provider 响应解析', () => {
         mockGenerateContent.mockResolvedValue({ text: '<question_text>Q</question_text><answer_text>A</answer_text><analysis>An</analysis><subject>数学</subject>' });
         await new GeminiProvider({ apiKey: 'test-key', model: 'gemini-2.5-flash', thinkingLevel: 'low' }).generateSimilarQuestion('原题', []);
         expect(mockGenerateContent.mock.calls[0][0].config.thinkingConfig).toEqual({ thinkingBudget: 1024 });
+
+        // 兼容网关的 ultra 档 Gemini 不支持，不发送思考参数
+        mockGenerateContent.mockClear();
+        mockGenerateContent.mockResolvedValue({ text: '<question_text>Q</question_text><answer_text>A</answer_text><analysis>An</analysis><subject>数学</subject>' });
+        await new GeminiProvider({ apiKey: 'test-key', model: 'gemini-3-pro', thinkingLevel: 'ultra' }).generateSimilarQuestion('原题', []);
+        expect(mockGenerateContent.mock.calls[0][0].config).not.toHaveProperty('thinkingConfig');
     });
 
     beforeEach(() => {

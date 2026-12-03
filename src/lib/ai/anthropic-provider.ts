@@ -22,6 +22,14 @@ const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
 type ImageMediaType = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
 type UserContent = string | Anthropic.ContentBlockParam[];
 
+/** Anthropic 的 output_config.effort 只接受这些值；ultra 等网关档位不发送 */
+const ANTHROPIC_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+type AnthropicEffort = typeof ANTHROPIC_EFFORTS[number];
+
+function toAnthropicEffort(level: ThinkingLevel): AnthropicEffort | undefined {
+    return ANTHROPIC_EFFORTS.find(effort => effort === level);
+}
+
 function toImageMediaType(mimeType: string | undefined): ImageMediaType {
     const normalized = (mimeType || '').toLowerCase();
     if (normalized === 'image/png' || normalized === 'image/gif' || normalized === 'image/webp') {
@@ -138,15 +146,14 @@ export class AnthropicProvider extends BaseAIProvider {
             } else if (request.extraUserText) {
                 content = `${request.user}\n${request.extraUserText}`;
             }
+            const effort = this.thinkingLevel ? toAnthropicEffort(this.thinkingLevel) : undefined;
             const { data: message, response: httpResponse } = await this.client.messages.create({
                 model: this.model,
                 max_tokens: limit,
                 system: request.system,
                 messages: [{ role: 'user', content }],
                 ...(this.thinkingLevel === 'none' && { thinking: { type: 'disabled' as const } }),
-                ...(this.thinkingLevel && this.thinkingLevel !== 'none' && this.thinkingLevel !== 'minimal' && {
-                    output_config: { effort: this.thinkingLevel },
-                }),
+                ...(effort && { output_config: { effort } }),
             }, { signal: request.signal }).withResponse();
             requestId = readRequestId(httpResponse.headers);
             // 兼容接口的推理模型会返回 thinking 块，只取正文

@@ -1147,6 +1147,7 @@ export const en = {
                     high: "High (deeper, slower)",
                     xhigh: "Extra high",
                     max: "Max",
+                    ultra: "Ultra",
                 },
                 save: "Save AI Settings",
                 instances: "Instances",

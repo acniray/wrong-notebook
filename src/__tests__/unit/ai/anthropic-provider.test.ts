@@ -103,6 +103,12 @@ describe('AnthropicProvider', () => {
         mocks.create.mockResolvedValue(message(QUESTION_XML));
         await new AnthropicProvider({ apiKey: 'test-key' }).generateSimilarQuestion('原题', []);
         expect(mocks.create.mock.calls[0][0]).not.toHaveProperty('output_config');
+
+        // 兼容网关的 ultra 档不在 Anthropic 的 effort 取值内，不发送
+        mocks.create.mockClear();
+        mocks.create.mockResolvedValue(message(QUESTION_XML));
+        await new AnthropicProvider({ apiKey: 'test-key', thinkingLevel: 'ultra' }).generateSimilarQuestion('原题', []);
+        expect(mocks.create.mock.calls[0][0]).not.toHaveProperty('output_config');
     });
 
     it('缺少 API Key 时报认证错误', () => {

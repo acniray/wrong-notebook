@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import type { ChatCompletion, ChatCompletionChunk, ChatCompletionMessageParam } from "openai/resources/chat/completions";
+import type { ReasoningEffort } from "openai/resources/shared";
 import type { AIService, AIConfig } from "./types";
 import type { CompletionRequest } from './base-provider';
 import type { CompletionResult } from './completion';
@@ -162,7 +163,7 @@ export class OpenAIProvider extends BaseAIProvider implements AIService {
                         model: this.model,
                         messages: adaptedMessages,
                         max_tokens: maxTokens,
-                        ...(this.thinkingLevel ? { reasoning_effort: this.thinkingLevel } : {}),
+                        ...(this.thinkingLevel && { reasoning_effort: this.thinkingLevel }),
                     }),
                     signal: request.signal,
                 });
@@ -200,7 +201,8 @@ export class OpenAIProvider extends BaseAIProvider implements AIService {
                     { role: "user", content: userContent },
                 ],
                 max_tokens: maxTokens,
-                ...(this.thinkingLevel ? { reasoning_effort: this.thinkingLevel } : {}),
+                // 兼容网关可声明 SDK 类型尚未覆盖的 ultra，仍按原值发送。
+                ...(this.thinkingLevel && { reasoning_effort: this.thinkingLevel as ReasoningEffort }),
             }, { signal: request.signal }).withResponse();
             requestId = readRequestId(httpResponse.headers);
             return data;
@@ -224,6 +226,7 @@ export class OpenAIProvider extends BaseAIProvider implements AIService {
             const { data: stream, response } = await this.openai.chat.completions.create({
                 model: this.requestModel, messages, max_tokens: maxTokens,
                 stream: true, stream_options: { include_usage: true },
+                ...(this.thinkingLevel && { reasoning_effort: this.thinkingLevel as ReasoningEffort }),
             }, { signal: request.signal }).withResponse();
             const requestId = readRequestId(response.headers);
             // 一些兼容接口直接返回非流式 JSON，复用这次响应即可完成调用。

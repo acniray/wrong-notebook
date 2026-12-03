@@ -105,7 +105,11 @@ export async function startMockAI() {
                 violations.push({ path: url.pathname, reason: '认证不是固定假 Key' });
                 return json(response, 401, { error: { message: '只接受测试假 Key', type: 'authentication_error' } });
             }
-            if (match[2] === 'models') return json(response, 200, { object: 'list', data: [{ id: 'e2e-mock-model', object: 'model', owned_by: 'e2e', created: 0 }] });
+            if (match[2] === 'models') return json(response, 200, { object: 'list', data: [{
+                id: 'e2e-mock-model', object: 'model', owned_by: 'e2e', created: 0, reasoning: true,
+                supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }, { effort: 'max' }, { effort: 'ultra' }],
+                reasoning_levels: ['low', 'high', 'max', 'ultra'],
+            }] });
             const chunks = [];
             for await (const chunk of request) chunks.push(chunk);
             const body = JSON.parse(Buffer.concat(chunks).toString());
